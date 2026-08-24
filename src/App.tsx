@@ -1,0 +1,311 @@
+import React, { useState, useEffect } from 'react';
+import { initialDashboardData } from './data/initialData';
+import { AppDashboardData, TabKey, TopProductItem, UserProfile } from './types';
+import { StorageService, UserAuthSession } from './services/storageService';
+import { supabase, isSupabaseConfigured } from './lib/supabase';
+import { TopNavbar } from './components/TopNavbar';
+import { DashboardGrid } from './components/DashboardGrid';
+import { PricingCalculatorView } from './components/views/PricingCalculatorView';
+import { ProductCatalogView } from './components/views/ProductCatalogView';
+import { ClientsManagementView } from './components/views/ClientsManagementView';
+import { SalesOrdersView } from './components/views/SalesOrdersView';
+import { DowntimeMaintenanceView } from './components/views/DowntimeMaintenanceView';
+import { ReportsView } from './components/views/ReportsView';
+import { QuoteGeneratorView } from './components/views/QuoteGeneratorView';
+import { SuppliesManagementView } from './components/views/SuppliesManagementView';
+import { ProfileSettingsView } from './components/views/ProfileSettingsView';
+import { CapacitySimulatorView } from './components/views/CapacitySimulatorView';
+import { AdminLicenseManagerView } from './components/admin/AdminLicenseManagerView';
+import { LoginRegisterView } from './components/auth/LoginRegisterView';
+import { NotificationsModal } from './components/NotificationsModal';
+import { PrinterModal } from './components/PrinterModal';
+import { DataCustomizerModal } from './components/DataCustomizerModal';
+import { ProductDetailModal } from './components/ProductDetailModal';
+import { NewOrderModal } from './components/NewOrderModal';
+import { BottomTabBar } from './components/BottomTabBar';
+
+export const App: React.FC = () => {
+  // Authentication & Local Storage State
+  const [authSession, setAuthSession] = useState<UserAuthSession | null>(() => StorageService.getAuthSession());
+  const [dashboardData, setDashboardData] = useState<AppDashboardData>(() => StorageService.getDashboardData());
+
+  const [activeTab, setActiveTab] = useState<TabKey>('products');
+  const [isDark, setIsDark] = useState<boolean>(true);
+  const [isPrinterModalOpen, setIsPrinterModalOpen] = useState(false);
+  const [isCustomizerOpen, setIsCustomizerOpen] = useState(false);
+  const [isNewOrderModalOpen, setIsNewOrderModalOpen] = useState(false);
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<TopProductItem | null>(null);
+
+  // Sync Supabase Auth state if configured
+  useEffect(() => {
+    if (isSupabaseConfigured()) {
+      const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+        if (session?.user) {
+          const { data: profile } = await supabase
+            .from('profiles')
+            .select('*')
+            .eq('id', session.user.id)
+            .single();
+
+          if (profile) {
+            setDashboardData(prev => ({
+              ...prev,
+              user: {
+                ...prev.user,
+                name: profile.name || prev.user.name,
+                email: session.user.email || prev.user.email,
+                storeName: profile.store_name || prev.user.storeName,
+                storePhone: profile.store_phone || prev.user.storePhone,
+                storeEmail: profile.store_email || prev.user.storeEmail,
+                storeDocument: profile.store_document || prev.user.storeDocument,
+                storeCity: profile.store_city || prev.user.storeCity,
+                defaultPixKey: profile.default_pix_key || prev.user.defaultPixKey,
+              }
+            }));
+          }
+        }
+      });
+
+      return () => {
+        subscription.unsubscribe();
+      };
+    }
+  }, []);
+
+  // Automatically sync dashboard data to localStorage whenever it changes
+  useEffect(() => {
+    StorageService.saveDashboardData(dashboardData);
+  }, [dashboardData]);
+
+  const handleToggleTheme = () => {
+    setIsDark(!isDark);
+  };
+
+  const handleResetData = () => {
+    setDashboardData(initialDashboardData);
+    StorageService.saveDashboardData(initialDashboardData);
+  };
+
+  const handleSelectProduct = (product: TopProductItem) => {
+    setSelectedProduct(product);
+  };
+
+  const handleSaveNewOrder = (order: any) => {
+    setActiveTab('sales');
+  };
+
+  const handleUpdateProfile = (updatedUser: UserProfile) => {
+    setDashboardData(prev => {
+      const updated = {
+        ...prev,
+        user: updatedUser,
+      };
+      StorageService.saveDashboardData(updated);
+      return updated;
+    });
+  };
+
+  const handleRestoreBackup = (restoredData: AppDashboardData) => {
+    setDashboardData(restoredData);
+    StorageService.saveDashboardData(restoredData);
+  };
+
+  const handleLoginSuccess = (user: UserProfile, session: UserAuthSession) => {
+    setDashboardData(prev => ({
+      ...prev,
+      user,
+    }));
+    setAuthSession(session);
+    setActiveTab('products');
+  };
+
+  const handleLogout = async () => {
+    if (isSupabaseConfigured()) {
+      try {
+        await supabase.auth.signOut();
+      } catch (err) {
+        console.error(err);
+      }
+    }
+    StorageService.clearAuthSession();
+    setAuthSession(null);
+  };
+
+  const handleMarkAllNotificationsRead = () => {
+    setDashboardData(prev => ({
+      ...prev,
+      notifications: prev.notifications.map(n => ({ ...n, isRead: true })),
+    }));
+  };
+
+  // If user is not authenticated, show the Login / Onboarding screen
+  if (!authSession || !authSession.isAuthenticated) {
+    return (
+      <LoginRegisterView
+        currentUser={dashboardData.user}
+        onLoginSuccess={handleLoginSuccess}
+      />
+    );
+  }
+
+  return (
+    <div className={`min-h-screen w-full flex flex-col font-sans transition-colors duration-200 ${
+      isDark ? 'bg-[#0b0f17] text-slate-100' : 'bg-[#f4f6f9] text-slate-900'
+    }`}>
+      {/* Top Navbar */}
+      <TopNavbar
+        user={dashboardData.user}
+        activeTab={activeTab}
+        notifications={dashboardData.notifications}
+        isDark={isDark}
+        onSelectTab={(tab) => setActiveTab(tab)}
+        onToggleTheme={handleToggleTheme}
+        onOpenNotifications={() => setIsNotificationsOpen(true)}
+        onOpenNewOrderModal={() => setIsNewOrderModalOpen(true)}
+      />
+
+      {/* Main Full-Width Content View */}
+      <main className="flex-1 w-full pb-16 md:pb-6 overflow-y-auto">
+        {activeTab === 'products' && (
+          <ProductCatalogView
+            isDark={isDark}
+            onSelectProduct={handleSelectProduct}
+          />
+        )}
+
+        {activeTab === 'capacity' && (
+          <CapacitySimulatorView
+            isDark={isDark}
+          />
+        )}
+
+        {activeTab === 'profile' && (
+          <ProfileSettingsView
+            user={dashboardData.user}
+            fullData={dashboardData}
+            onUpdateProfile={handleUpdateProfile}
+            onRestoreBackup={handleRestoreBackup}
+            onLogout={handleLogout}
+            isDark={isDark}
+            onNavigateToQuotes={() => setActiveTab('quotes')}
+          />
+        )}
+
+        {activeTab === 'supplies' && (
+          <SuppliesManagementView
+            isDark={isDark}
+          />
+        )}
+
+        {activeTab === 'quotes' && (
+          <QuoteGeneratorView
+            user={dashboardData.user}
+            isDark={isDark}
+            onConvertOrder={() => setActiveTab('sales')}
+          />
+        )}
+
+        {activeTab === 'calculator' && (
+          <PricingCalculatorView
+            isDark={isDark}
+            onSaveAsItem={() => setActiveTab('products')}
+            onRegisterSale={() => setActiveTab('sales')}
+            onOpenQuoteWithItem={() => setActiveTab('quotes')}
+          />
+        )}
+
+        {activeTab === 'sales' && (
+          <SalesOrdersView
+            isDark={isDark}
+          />
+        )}
+
+        {activeTab === 'home' && (
+          <DashboardGrid
+            data={dashboardData}
+            isDark={isDark}
+            onSelectProduct={handleSelectProduct}
+            onOpenPrinterModal={() => setIsPrinterModalOpen(true)}
+            onNavigateToTab={(t) => setActiveTab(t)}
+          />
+        )}
+
+        {activeTab === 'clients' && (
+          <ClientsManagementView
+            isDark={isDark}
+          />
+        )}
+
+        {activeTab === 'downtime' && (
+          <DowntimeMaintenanceView
+            data={dashboardData.downtimeMaintenance}
+            printer={dashboardData.printer}
+            isDark={isDark}
+          />
+        )}
+
+        {activeTab === 'reports' && (
+          <ReportsView
+            data={dashboardData}
+            isDark={isDark}
+          />
+        )}
+
+        {activeTab === 'admin' && (
+          <AdminLicenseManagerView
+            isDark={isDark}
+          />
+        )}
+      </main>
+
+      {/* Fixed Bottom Tab Bar for Mobile viewports */}
+      <div className="md:hidden fixed bottom-0 left-0 right-0 z-40">
+        <BottomTabBar
+          activeTab={activeTab}
+          onSelectTab={(tab) => setActiveTab(tab)}
+          theme={isDark ? 'dark' : 'light'}
+        />
+      </div>
+
+      {/* Modals */}
+      <NotificationsModal
+        isOpen={isNotificationsOpen}
+        onClose={() => setIsNotificationsOpen(false)}
+        notifications={dashboardData.notifications}
+        onMarkAllAsRead={handleMarkAllNotificationsRead}
+        onNavigateToTab={(tab) => setActiveTab(tab)}
+        isDark={isDark}
+      />
+
+      <PrinterModal
+        printer={dashboardData.printer}
+        isOpen={isPrinterModalOpen}
+        onClose={() => setIsPrinterModalOpen(false)}
+        theme={isDark ? 'dark' : 'light'}
+      />
+
+      <DataCustomizerModal
+        data={dashboardData}
+        isOpen={isCustomizerOpen}
+        onClose={() => setIsCustomizerOpen(false)}
+        onUpdateData={setDashboardData}
+        onResetData={handleResetData}
+      />
+
+      <ProductDetailModal
+        product={selectedProduct}
+        isOpen={!!selectedProduct}
+        onClose={() => setSelectedProduct(null)}
+        theme={isDark ? 'dark' : 'light'}
+      />
+
+      <NewOrderModal
+        isOpen={isNewOrderModalOpen}
+        onClose={() => setIsNewOrderModalOpen(false)}
+        onSaveOrder={handleSaveNewOrder}
+        isDark={isDark}
+      />
+    </div>
+  );
+};

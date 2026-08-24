@@ -1,0 +1,542 @@
+import React, { useState } from 'react';
+import { 
+  Lock, 
+  Mail, 
+  Key, 
+  Building2, 
+  User, 
+  Phone, 
+  MapPin, 
+  DollarSign, 
+  Check, 
+  Sparkles, 
+  ArrowRight, 
+  ShieldCheck, 
+  Layers,
+  HelpCircle,
+  RotateCcw,
+  Database,
+  Cloud
+} from 'lucide-react';
+import { UserProfile } from '../../types';
+import { UserAuthSession, StorageService } from '../../services/storageService';
+import { supabase, isSupabaseConfigured, getSupabaseConfigStatus } from '../../lib/supabase';
+
+interface LoginRegisterViewProps {
+  onLoginSuccess: (user: UserProfile, session: UserAuthSession) => void;
+  currentUser: UserProfile;
+}
+
+export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
+  onLoginSuccess,
+  currentUser,
+}) => {
+  const supabaseStatus = getSupabaseConfigStatus();
+
+  // 'login' or 'onboarding'
+  const [authMode, setAuthMode] = useState<'login' | 'onboarding'>('onboarding');
+  const [step, setStep] = useState<number>(1);
+  const [loading, setLoading] = useState(false);
+
+  // Login Form
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(true);
+
+  // Onboarding Form
+  const [licenseKey, setLicenseKey] = useState(`CTR-3D-${new Date().getFullYear()}-PRO-${Math.floor(1000 + Math.random() * 9000)}`);
+  const [userName, setUserName] = useState('');
+  const [userEmail, setUserEmail] = useState('');
+  const [userPassword, setUserPassword] = useState('');
+
+  // Store data for onboarding
+  const [storeName, setStoreName] = useState('');
+  const [storeDocument, setStoreDocument] = useState('');
+  const [storePhone, setStorePhone] = useState('');
+  const [storeCity, setStoreCity] = useState('');
+  const [defaultPixKey, setDefaultPixKey] = useState('');
+
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(null), 3500);
+  };
+
+  const handleLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!loginEmail || !loginPassword) {
+      showToast('Preencha o e-mail e a senha.');
+      return;
+    }
+
+    setLoading(true);
+
+    if (isSupabaseConfigured()) {
+      try {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: loginEmail,
+          password: loginPassword,
+        });
+
+        if (error) {
+          showToast(`Erro Supabase: ${error.message}`);
+          setLoading(false);
+          return;
+        }
+
+        if (data.user) {
+          // Fetch profile from supabase
+          const { data: profileData } = await supabase
+            .from('profiles')
+            .select('*')
+            .eq('id', data.user.id)
+            .single();
+
+          const loadedUser: UserProfile = profileData ? {
+            name: profileData.name || data.user.email?.split('@')[0] || 'Operador 3D',
+            email: data.user.email || loginEmail,
+            avatarInitial: (profileData.name || 'M').charAt(0).toUpperCase(),
+            avatarColor: profileData.avatar_color || '#F59E0B',
+            role: profileData.role || 'Gestor & Operador 3D',
+            storeName: profileData.store_name || 'Minha Loja 3D',
+            storeSlogan: profileData.store_slogan || '',
+            storePhone: profileData.store_phone || '',
+            storeEmail: profileData.store_email || '',
+            storeDocument: profileData.store_document || '',
+            storeCity: profileData.store_city || '',
+            storeAddress: profileData.store_address || '',
+            storeLogoUrl: profileData.store_logo_url || '',
+            defaultPixKey: profileData.default_pix_key || '',
+            defaultWarrantyTerms: profileData.default_warranty_terms || currentUser.defaultWarrantyTerms,
+            defaultCareInstructions: profileData.default_care_instructions || currentUser.defaultCareInstructions,
+            defaultDeliveryDays: profileData.default_delivery_days || 5,
+          } : currentUser;
+
+          const session: UserAuthSession = {
+            isAuthenticated: true,
+            email: loginEmail,
+            name: loadedUser.name,
+            licenseKey: profileData?.license_key || 'CTR-3D-SUPABASE-PRO',
+            licenseType: 'Vitalícia Pro',
+            licenseActivatedAt: new Date().toLocaleDateString('pt-BR'),
+            rememberMe,
+          };
+
+          StorageService.saveAuthSession(session);
+          onLoginSuccess(loadedUser, session);
+          return;
+        }
+      } catch (err: any) {
+        console.warn('Supabase auth error:', err);
+        showToast('Erro ao conectar ao Supabase. Entrando em modo offline...');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    // Local / Offline Mode Login
+    const session: UserAuthSession = {
+      isAuthenticated: true,
+      email: loginEmail,
+      name: userName || loginEmail.split('@')[0] || 'Operador Maker',
+      licenseKey: 'CTR-3D-LOCAL-PRO',
+      licenseType: 'Vitalícia Pro',
+      licenseActivatedAt: new Date().toLocaleDateString('pt-BR'),
+      rememberMe,
+    };
+
+    const loggedUser: UserProfile = {
+      ...currentUser,
+      email: loginEmail,
+      name: session.name,
+    };
+
+    StorageService.saveAuthSession(session);
+    onLoginSuccess(loggedUser, session);
+  };
+
+  const handleOnboardingComplete = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!userName || !userEmail || !storeName) {
+      showToast('Por favor, preencha os dados obrigatórios.');
+      return;
+    }
+
+    setLoading(true);
+
+    const updatedUser: UserProfile = {
+      ...currentUser,
+      name: userName.trim(),
+      email: userEmail.trim(),
+      avatarInitial: userName.trim().charAt(0).toUpperCase() || 'M',
+      storeName: storeName.trim(),
+      storeDocument: storeDocument.trim(),
+      storePhone: storePhone.trim(),
+      storeCity: storeCity.trim(),
+      defaultPixKey: defaultPixKey.trim(),
+    };
+
+    const session: UserAuthSession = {
+      isAuthenticated: true,
+      email: userEmail.trim(),
+      name: userName.trim(),
+      licenseKey,
+      licenseType: 'Vitalícia Pro',
+      licenseActivatedAt: new Date().toLocaleDateString('pt-BR'),
+      rememberMe: true,
+    };
+
+    if (isSupabaseConfigured() && userPassword) {
+      try {
+        const { data, error } = await supabase.auth.signUp({
+          email: userEmail.trim(),
+          password: userPassword,
+          options: {
+            data: {
+              name: userName.trim(),
+              store_name: storeName.trim(),
+            }
+          }
+        });
+
+        if (error) {
+          showToast(`Aviso Supabase: ${error.message}`);
+        } else if (data.user) {
+          // Upsert profile in Supabase
+          await supabase.from('profiles').upsert({
+            id: data.user.id,
+            name: userName.trim(),
+            email: userEmail.trim(),
+            store_name: storeName.trim(),
+            store_document: storeDocument.trim(),
+            store_phone: storePhone.trim(),
+            store_city: storeCity.trim(),
+            default_pix_key: defaultPixKey.trim(),
+            license_key: licenseKey,
+            updated_at: new Date().toISOString(),
+          });
+        }
+      } catch (err) {
+        console.warn('Supabase sign up error:', err);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    StorageService.saveAuthSession(session);
+    onLoginSuccess(updatedUser, session);
+  };
+
+  const handleQuickLocalAccess = () => {
+    const defaultLocalUser: UserProfile = {
+      ...currentUser,
+      name: 'Visitante (Degustação)',
+      storeName: 'Loja 3D (Modo Demonstração)',
+      isDemo: true,
+      licenseType: 'Demonstração',
+    };
+
+    const session: UserAuthSession = {
+      isAuthenticated: true,
+      email: 'convidado@controller3d.com',
+      name: 'Visitante (Demonstração)',
+      licenseKey: 'CTR-3D-DEMO-TEST-0001',
+      licenseType: 'Demonstração',
+      licenseActivatedAt: new Date().toLocaleDateString('pt-BR'),
+      rememberMe: false,
+      isDemo: true,
+    };
+
+    StorageService.saveAuthSession(session);
+    onLoginSuccess(defaultLocalUser, session);
+  };
+
+  return (
+    <div className="min-h-screen w-full bg-[#0b0f17] text-slate-100 flex items-center justify-center p-4 font-sans select-none relative overflow-hidden">
+      {/* Background ambient lighting */}
+      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
+
+      {/* Toast Alert */}
+      {toastMsg && (
+        <div className="fixed top-6 right-6 z-50 px-4 py-2.5 bg-amber-500 text-slate-950 text-xs font-bold rounded-xl shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
+          <Check className="w-4 h-4 stroke-[3]" />
+          <span>{toastMsg}</span>
+        </div>
+      )}
+
+      <div className="w-full max-w-xl bg-[#111827] border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl relative z-10 space-y-6">
+        {/* Brand Header */}
+        <div className="text-center space-y-2">
+          <div className="inline-flex items-center justify-center p-3 rounded-2xl bg-amber-500/20 text-amber-400 mb-1 border border-amber-500/30">
+            <Layers className="w-7 h-7 stroke-[2.5]" />
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+            Controller <span className="text-amber-500">3D</span>
+          </h1>
+          <p className="text-xs text-slate-400 max-w-sm mx-auto">
+            Sistema Completo de Gestão, Precificação Maker, CRM & Orçamentos 3D
+          </p>
+
+          {/* Database / Cloud Status Badge */}
+          <div className="pt-1 flex items-center justify-center gap-2">
+            <span className={`inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[10px] font-mono font-bold border ${
+              supabaseStatus.isConfigured
+                ? 'bg-emerald-950/80 border-emerald-800 text-emerald-400'
+                : 'bg-slate-800/80 border-slate-700 text-amber-400'
+            }`}>
+              <Database className="w-3 h-3" />
+              <span>{supabaseStatus.isConfigured ? 'Nuvem Supabase Ativa' : 'Modo Local / Offline'}</span>
+            </span>
+          </div>
+        </div>
+
+        {/* Mode Switcher Pills */}
+        <div className="flex p-1 bg-[#1e293b] rounded-xl border border-slate-700/80 text-xs font-bold">
+          <button
+            type="button"
+            onClick={() => setAuthMode('onboarding')}
+            className={`flex-1 py-2 rounded-lg transition-all cursor-pointer ${
+              authMode === 'onboarding'
+                ? 'bg-amber-500 text-slate-950 shadow-md font-extrabold'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            Novo Cadastro / Iniciar Loja
+          </button>
+          <button
+            type="button"
+            onClick={() => setAuthMode('login')}
+            className={`flex-1 py-2 rounded-lg transition-all cursor-pointer ${
+              authMode === 'login'
+                ? 'bg-amber-500 text-slate-950 shadow-md font-extrabold'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            Já Tenho Conta (Entrar)
+          </button>
+        </div>
+
+        {/* --- 1. ONBOARDING / CADASTRO DA LOJA --- */}
+        {authMode === 'onboarding' && (
+          <div>
+            {step === 1 && (
+              <form onSubmit={(e) => { e.preventDefault(); if (userName && userEmail) setStep(2); else showToast('Preencha nome e e-mail'); }} className="space-y-4">
+                <div className="space-y-3 text-xs">
+                  <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs space-y-1">
+                    <strong className="block font-bold">Passo 1 de 2: Seus Dados de Acesso</strong>
+                    <p className="text-[11px] text-amber-200/80">
+                      Crie o seu perfil de gestor/operador 3D para acessar o painel.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">Seu Nome / Operador *</label>
+                    <input
+                      type="text"
+                      required
+                      value={userName}
+                      onChange={(e) => setUserName(e.target.value)}
+                      placeholder="Ex: Lucas Gabriel"
+                      className="w-full px-3 py-2.5 text-xs rounded-xl bg-[#1e293b] border border-slate-700 text-white focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">E-mail de Acesso *</label>
+                    <input
+                      type="email"
+                      required
+                      value={userEmail}
+                      onChange={(e) => setUserEmail(e.target.value)}
+                      placeholder="seu-email@exemplo.com"
+                      className="w-full px-3 py-2.5 text-xs rounded-xl bg-[#1e293b] border border-slate-700 text-white focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">Senha *</label>
+                    <input
+                      type="password"
+                      required
+                      value={userPassword}
+                      onChange={(e) => setUserPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full px-3 py-2.5 text-xs rounded-xl bg-[#1e293b] border border-slate-700 text-white focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-2 flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={handleQuickLocalAccess}
+                    className="text-xs text-slate-400 hover:text-amber-400 transition-colors cursor-pointer"
+                  >
+                    ⚡ Entrar como convidado
+                  </button>
+
+                  <button
+                    type="submit"
+                    className="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-md shadow-amber-950/40 transition-all cursor-pointer flex items-center gap-1.5"
+                  >
+                    <span>Próximo Passo</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {step === 2 && (
+              <form onSubmit={handleOnboardingComplete} className="space-y-4">
+                <div className="space-y-3 text-xs">
+                  <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs space-y-1">
+                    <strong className="block font-bold">Passo 2 de 2: Dados da Sua Loja 3D</strong>
+                    <p className="text-[11px] text-emerald-200/80">
+                      Estes dados aparecerão no cabeçalho das suas propostas comerciais e orçamentos.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">Nome da Loja / Marca 3D *</label>
+                    <input
+                      type="text"
+                      required
+                      value={storeName}
+                      onChange={(e) => setStoreName(e.target.value)}
+                      placeholder="Ex: Nexus 3D Studio"
+                      className="w-full px-3 py-2.5 text-xs rounded-xl bg-[#1e293b] border border-slate-700 text-white focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">WhatsApp Comercial</label>
+                      <input
+                        type="text"
+                        value={storePhone}
+                        onChange={(e) => setStorePhone(e.target.value)}
+                        placeholder="(11) 98765-4321"
+                        className="w-full px-3 py-2 text-xs rounded-xl bg-[#1e293b] border border-slate-700 text-white focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">Cidade / UF</label>
+                      <input
+                        type="text"
+                        value={storeCity}
+                        onChange={(e) => setStoreCity(e.target.value)}
+                        placeholder="Ex: Curitiba - PR"
+                        className="w-full px-3 py-2 text-xs rounded-xl bg-[#1e293b] border border-slate-700 text-white focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">Chave Pix Padrão</label>
+                    <input
+                      type="text"
+                      value={defaultPixKey}
+                      onChange={(e) => setDefaultPixKey(e.target.value)}
+                      placeholder="Chave Pix para cobrança de 50% de entrada"
+                      className="w-full px-3 py-2 text-xs font-mono rounded-xl bg-[#1e293b] border border-slate-700 text-emerald-400 focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-2 flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => setStep(1)}
+                    className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 cursor-pointer"
+                  >
+                    Voltar
+                  </button>
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-md shadow-amber-950/40 transition-all cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    <span>{loading ? 'Salvando...' : 'Concluir & Acessar Sistema'}</span>
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
+
+        {/* --- 2. LOGIN FORM --- */}
+        {authMode === 'login' && (
+          <form onSubmit={handleLoginSubmit} className="space-y-4">
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">E-mail</label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                  <input
+                    type="email"
+                    required
+                    value={loginEmail}
+                    onChange={(e) => setLoginEmail(e.target.value)}
+                    placeholder="seu-email@exemplo.com"
+                    className="w-full pl-9 pr-3 py-2.5 text-xs rounded-xl bg-[#1e293b] border border-slate-700 text-white focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">Senha</label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                  <input
+                    type="password"
+                    required
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full pl-9 pr-3 py-2.5 text-xs rounded-xl bg-[#1e293b] border border-slate-700 text-white focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between text-xs pt-1">
+                <label className="flex items-center gap-2 cursor-pointer text-slate-400">
+                  <input
+                    type="checkbox"
+                    checked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
+                    className="rounded accent-amber-500 w-4 h-4"
+                  />
+                  <span>Lembrar meus dados</span>
+                </label>
+              </div>
+            </div>
+
+            <div className="pt-2 space-y-3">
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-md shadow-amber-950/40 transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                <Lock className="w-4 h-4" />
+                <span>{loading ? 'Autenticando...' : 'Entrar no Sistema'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleQuickLocalAccess}
+                className="w-full py-2.5 rounded-xl bg-slate-800/60 hover:bg-slate-800 text-slate-300 text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-2 border border-slate-700/60"
+              >
+                <span>⚡ Acessar Modo Convidado / Offline</span>
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+};
