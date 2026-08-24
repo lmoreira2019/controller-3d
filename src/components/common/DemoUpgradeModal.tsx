@@ -59,7 +59,7 @@ export const DemoUpgradeModal: React.FC<DemoUpgradeModalProps> = ({
 
   const handleWhatsAppContact = () => {
     const text = encodeURIComponent('Olá! Gostaria de contratar a licença do Controller 3D PRO para a minha loja de impressão 3D.');
-    window.open(`https://wa.me/5511999999999?text=${text}`, '_blank');
+    window.open(`https://wa.me/5531994961568?text=${text}`, '_blank');
   };
 
   return (

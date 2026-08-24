@@ -361,6 +361,18 @@ export const AdminLicenseManagerView: React.FC<AdminLicenseManagerViewProps> = (
               <p className="font-mono text-xs font-bold text-amber-400 break-all select-all">
                 {generatedKeyResult}
               </p>
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const text = encodeURIComponent(`🚀 Olá! Aqui está a sua chave de ativação do Controller 3D PRO:\n\n🔑 *${generatedKeyResult}*\n\nPara ativar, basta acessar o sistema e colar a chave na tela de Perfil / Configurações.`);
+                    window.open(`https://wa.me/?text=${text}`, '_blank');
+                  }}
+                  className="flex-1 py-1.5 px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <span>Enviar para Cliente no WhatsApp</span>
+                </button>
+              </div>
               <p className="text-[10px] text-amber-200/70">
                 Envie este código para o cliente inserir no campo de ativação.
               </p>
