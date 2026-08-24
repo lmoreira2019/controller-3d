@@ -16,7 +16,8 @@ import {
   HelpCircle,
   RotateCcw,
   Database,
-  Cloud
+  Cloud,
+  AlertCircle
 } from 'lucide-react';
 import { UserProfile } from '../../types';
 import { UserAuthSession, StorageService } from '../../services/storageService';
@@ -26,6 +27,36 @@ interface LoginRegisterViewProps {
   onLoginSuccess: (user: UserProfile, session: UserAuthSession) => void;
   currentUser: UserProfile;
 }
+
+const translateAuthError = (errMessage: string): string => {
+  const msg = errMessage.toLowerCase();
+  if (
+    msg.includes('invalid login credentials') || 
+    msg.includes('invalid_grant') || 
+    msg.includes('invalid credentials')
+  ) {
+    return 'E-mail ou senha incorretos. Verifique os dados digitados ou crie uma nova conta.';
+  }
+  if (msg.includes('user not found')) {
+    return 'Esta conta não foi encontrada. Crie sua conta na aba "Novo Cadastro / Iniciar Loja".';
+  }
+  if (msg.includes('email not confirmed')) {
+    return 'E-mail ainda não confirmado. Verifique sua caixa de entrada para confirmar o acesso.';
+  }
+  if (msg.includes('user already registered') || msg.includes('already exists') || msg.includes('unique constraint')) {
+    return 'Este e-mail já está cadastrado. Clique na aba "Já Tenho Conta (Entrar)" para fazer login.';
+  }
+  if (msg.includes('password should be at least') || msg.includes('password is too short')) {
+    return 'A senha deve ter no mínimo 6 caracteres.';
+  }
+  if (msg.includes('rate limit') || msg.includes('too many requests')) {
+    return 'Muitas tentativas consecutivas. Aguarde alguns instantes e tente novamente.';
+  }
+  if (msg.includes('network') || msg.includes('failed to fetch')) {
+    return 'Falha na conexão com a internet. Verifique sua rede.';
+  }
+  return errMessage;
+};
 
 export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
   onLoginSuccess,
@@ -57,16 +88,18 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
   const [defaultPixKey, setDefaultPixKey] = useState('');
 
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [toastType, setToastType] = useState<'success' | 'error' | 'warning'>('success');
 
-  const showToast = (msg: string) => {
+  const showToast = (msg: string, type: 'success' | 'error' | 'warning' = 'success') => {
     setToastMsg(msg);
-    setTimeout(() => setToastMsg(null), 3500);
+    setToastType(type);
+    setTimeout(() => setToastMsg(null), 4500);
   };
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!loginEmail || !loginPassword) {
-      showToast('Preencha o e-mail e a senha.');
+    if (!loginEmail.trim() || !loginPassword.trim()) {
+      showToast('Preencha o e-mail e a senha para entrar.', 'warning');
       return;
     }
 
@@ -75,12 +108,13 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
     if (isSupabaseConfigured()) {
       try {
         const { data, error } = await supabase.auth.signInWithPassword({
-          email: loginEmail,
+          email: loginEmail.trim(),
           password: loginPassword,
         });
 
         if (error) {
-          showToast(`Erro Supabase: ${error.message}`);
+          const friendlyMessage = translateAuthError(error.message);
+          showToast(friendlyMessage, 'error');
           setLoading(false);
           return;
         }
@@ -95,7 +129,7 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
 
           const loadedUser: UserProfile = profileData ? {
             name: profileData.name || data.user.email?.split('@')[0] || 'Operador 3D',
-            email: data.user.email || loginEmail,
+            email: data.user.email || loginEmail.trim(),
             avatarInitial: (profileData.name || 'M').charAt(0).toUpperCase(),
             avatarColor: profileData.avatar_color || '#F59E0B',
             role: profileData.role || 'Gestor & Operador 3D',
@@ -115,7 +149,7 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
 
           const session: UserAuthSession = {
             isAuthenticated: true,
-            email: loginEmail,
+            email: loginEmail.trim(),
             name: loadedUser.name,
             licenseKey: profileData?.license_key || 'CTR-3D-SUPABASE-PRO',
             licenseType: 'Vitalícia Pro',
@@ -124,42 +158,50 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
           };
 
           StorageService.saveAuthSession(session);
+          showToast('Login realizado com sucesso!', 'success');
           onLoginSuccess(loadedUser, session);
           return;
         }
       } catch (err: any) {
         console.warn('Supabase auth error:', err);
-        showToast('Erro ao conectar ao Supabase. Entrando em modo offline...');
+        showToast('Falha na comunicação com o servidor de login. Tente novamente.', 'error');
+        setLoading(false);
+        return;
       } finally {
         setLoading(false);
       }
+    } else {
+      // Local / Offline Mode Login
+      const session: UserAuthSession = {
+        isAuthenticated: true,
+        email: loginEmail.trim(),
+        name: userName || loginEmail.split('@')[0] || 'Operador Maker',
+        licenseKey: 'CTR-3D-LOCAL-PRO',
+        licenseType: 'Vitalícia Pro',
+        licenseActivatedAt: new Date().toLocaleDateString('pt-BR'),
+        rememberMe,
+      };
+
+      const loggedUser: UserProfile = {
+        ...currentUser,
+        email: loginEmail.trim(),
+        name: session.name,
+      };
+
+      StorageService.saveAuthSession(session);
+      onLoginSuccess(loggedUser, session);
     }
-
-    // Local / Offline Mode Login
-    const session: UserAuthSession = {
-      isAuthenticated: true,
-      email: loginEmail,
-      name: userName || loginEmail.split('@')[0] || 'Operador Maker',
-      licenseKey: 'CTR-3D-LOCAL-PRO',
-      licenseType: 'Vitalícia Pro',
-      licenseActivatedAt: new Date().toLocaleDateString('pt-BR'),
-      rememberMe,
-    };
-
-    const loggedUser: UserProfile = {
-      ...currentUser,
-      email: loginEmail,
-      name: session.name,
-    };
-
-    StorageService.saveAuthSession(session);
-    onLoginSuccess(loggedUser, session);
   };
 
   const handleOnboardingComplete = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!userName || !userEmail || !storeName) {
-      showToast('Por favor, preencha os dados obrigatórios.');
+    if (!userName.trim() || !userEmail.trim() || !storeName.trim()) {
+      showToast('Por favor, preencha todos os campos obrigatórios.', 'warning');
+      return;
+    }
+
+    if (userPassword && userPassword.length < 6) {
+      showToast('A senha deve conter no mínimo 6 caracteres.', 'warning');
       return;
     }
 
@@ -201,7 +243,10 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
         });
 
         if (error) {
-          showToast(`Aviso Supabase: ${error.message}`);
+          const friendlyMessage = translateAuthError(error.message);
+          showToast(friendlyMessage, 'error');
+          setLoading(false);
+          return;
         } else if (data.user) {
           // Upsert profile in Supabase
           await supabase.from('profiles').upsert({
@@ -217,13 +262,17 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
             updated_at: new Date().toISOString(),
           });
         }
-      } catch (err) {
+      } catch (err: any) {
         console.warn('Supabase sign up error:', err);
+        showToast('Erro ao registrar conta no servidor. Tente novamente.', 'error');
+        setLoading(false);
+        return;
       } finally {
         setLoading(false);
       }
     }
 
+    showToast('Conta e loja criadas com sucesso!', 'success');
     StorageService.saveAuthSession(session);
     onLoginSuccess(updatedUser, session);
   };
@@ -260,8 +309,18 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
 
       {/* Toast Alert */}
       {toastMsg && (
-        <div className="fixed top-6 right-6 z-50 px-4 py-2.5 bg-amber-500 text-slate-950 text-xs font-bold rounded-xl shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
-          <Check className="w-4 h-4 stroke-[3]" />
+        <div className={`fixed top-6 right-6 z-50 px-4 py-3 text-xs font-bold rounded-2xl shadow-2xl flex items-center gap-2.5 animate-in fade-in slide-in-from-top-2 border ${
+          toastType === 'error'
+            ? 'bg-rose-600 text-white border-rose-400 shadow-rose-950/50'
+            : toastType === 'warning'
+            ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-amber-950/50'
+            : 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-emerald-950/50'
+        }`}>
+          {toastType === 'error' ? (
+            <AlertCircle className="w-4 h-4 shrink-0 stroke-[2.5]" />
+          ) : (
+            <Check className="w-4 h-4 shrink-0 stroke-[3]" />
+          )}
           <span>{toastMsg}</span>
         </div>
       )}
