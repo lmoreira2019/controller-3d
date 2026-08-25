@@ -34,14 +34,14 @@ export const CapacitySimulatorView: React.FC<CapacitySimulatorViewProps> = ({ is
   const [printerCount, setPrinterCount] = useState<number>(1); // Quantidade de impressoras (Print Farm)
   const [efficiencyRate, setEfficiencyRate] = useState<number>(90); // 90% de aproveitamento real (troca de mesa/bobina)
 
-  // Product Specs to simulate
-  const [productName, setProductName] = useState('Peça Técnica / Escultura (12 Horas)');
-  const [printTimeHours, setPrintTimeHours] = useState<number>(12); // 12 horas de impressão
-  const [weightGrams, setWeightGrams] = useState<number>(120); // 120g por peça
-  const [filamentPriceKg, setFilamentPriceKg] = useState<number>(90.00); // R$ 90/kg
-  const [energyCostHour, setEnergyCostHour] = useState<number>(0.11); // R$ 0,11/hora (120W)
-  const [packagingCost, setPackagingCost] = useState<number>(2.00); // Embalagem
-  const [salePriceUnit, setSalePriceUnit] = useState<number>(96.00); // Preço de venda unitário
+  // Product Specs to simulate (Limpo por Padrão)
+  const [productName, setProductName] = useState('');
+  const [printTimeHours, setPrintTimeHours] = useState<number | string>('');
+  const [weightGrams, setWeightGrams] = useState<number | string>('');
+  const [filamentPriceKg, setFilamentPriceKg] = useState<number | string>(90.00); // R$ 90/kg
+  const [energyCostHour, setEnergyCostHour] = useState<number | string>(0.11); // R$ 0,11/hora (120W)
+  const [packagingCost, setPackagingCost] = useState<number | string>(0); // Embalagem
+  const [salePriceUnit, setSalePriceUnit] = useState<number | string>(''); // Preço de venda unitário
 
   // Preset models for 1-click comparison
   const presetModels = [
@@ -90,29 +90,44 @@ export const CapacitySimulatorView: React.FC<CapacitySimulatorViewProps> = ({ is
     setPackagingCost(p.packaging);
   };
 
+  const handleClearSimulator = () => {
+    setProductName('');
+    setPrintTimeHours('');
+    setWeightGrams('');
+    setSalePriceUnit('');
+    setPackagingCost(0);
+  };
+
+  const numPrintTime = typeof printTimeHours === 'number' ? printTimeHours : parseFloat(printTimeHours) || 0;
+  const numWeight = typeof weightGrams === 'number' ? weightGrams : parseFloat(weightGrams) || 0;
+  const numFilamentKg = typeof filamentPriceKg === 'number' ? filamentPriceKg : parseFloat(filamentPriceKg) || 90;
+  const numEnergyHour = typeof energyCostHour === 'number' ? energyCostHour : parseFloat(energyCostHour) || 0.11;
+  const numPackaging = typeof packagingCost === 'number' ? packagingCost : parseFloat(packagingCost) || 0;
+  const numSalePrice = typeof salePriceUnit === 'number' ? salePriceUnit : parseFloat(salePriceUnit) || 0;
+
   // --- MATHEMATICAL ENGINE ---
   // 1. Horas totais disponíveis no mês
   const totalAvailableHours = hoursPerDay * daysPerMonth * printerCount;
   const effectiveHours = totalAvailableHours * (efficiencyRate / 100);
 
   // 2. Peças por dia por máquina
-  const piecesPerDayPerPrinter = printTimeHours > 0 ? Number((hoursPerDay / printTimeHours).toFixed(2)) : 0;
+  const piecesPerDayPerPrinter = numPrintTime > 0 ? Number((hoursPerDay / numPrintTime).toFixed(2)) : 0;
   // Peças totais por dia (todas as máquinas)
   const totalPiecesPerDay = piecesPerDayPerPrinter * printerCount;
 
   // 3. Peças totais produzidas no mês
-  const monthlyPieces = printTimeHours > 0 ? Math.floor(effectiveHours / printTimeHours) : 0;
+  const monthlyPieces = numPrintTime > 0 ? Math.floor(effectiveHours / numPrintTime) : 0;
 
   // 4. Custos unitários
-  const unitFilamentCost = (weightGrams / 1000) * filamentPriceKg;
-  const unitEnergyCost = printTimeHours * energyCostHour;
-  const unitDirectCost = unitFilamentCost + unitEnergyCost + packagingCost;
+  const unitFilamentCost = (numWeight / 1000) * numFilamentKg;
+  const unitEnergyCost = numPrintTime * numEnergyHour;
+  const unitDirectCost = unitFilamentCost + unitEnergyCost + numPackaging;
 
   // 5. Totais Mensais
-  const totalFilamentKg = Number(((monthlyPieces * weightGrams) / 1000).toFixed(2));
-  const totalSpoolsNeeded = Math.ceil((monthlyPieces * weightGrams) / 1000);
+  const totalFilamentKg = Number(((monthlyPieces * numWeight) / 1000).toFixed(2));
+  const totalSpoolsNeeded = Math.ceil((monthlyPieces * numWeight) / 1000);
   const totalCostMonth = Number((monthlyPieces * unitDirectCost).toFixed(2));
-  const totalRevenueMonth = Number((monthlyPieces * salePriceUnit).toFixed(2));
+  const totalRevenueMonth = Number((monthlyPieces * numSalePrice).toFixed(2));
   const totalProfitMonth = Number((totalRevenueMonth - totalCostMonth).toFixed(2));
 
   const netMarginPercent = totalRevenueMonth > 0 ? Number(((totalProfitMonth / totalRevenueMonth) * 100).toFixed(1)) : 0;
@@ -210,7 +225,7 @@ export const CapacitySimulatorView: React.FC<CapacitySimulatorViewProps> = ({ is
               Faturamento Bruto
             </span>
             <span className="text-[10px] font-mono font-bold text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded">
-              {formatBRL(salePriceUnit)} / un
+              {formatBRL(numSalePrice)} / un
             </span>
           </div>
           <p className="text-3xl font-extrabold font-mono text-white mt-2">
@@ -260,6 +275,7 @@ export const CapacitySimulatorView: React.FC<CapacitySimulatorViewProps> = ({ is
               <label className="block text-[11px] font-bold text-slate-400 mb-1">Nome da Peça / Modelo 3D</label>
               <input
                 type="text"
+                placeholder="Ex: Vaso Espiral ou Suporte Notebook"
                 value={productName}
                 onChange={(e) => setProductName(e.target.value)}
                 className={`w-full px-3 py-2 rounded-xl border font-semibold ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
@@ -274,9 +290,10 @@ export const CapacitySimulatorView: React.FC<CapacitySimulatorViewProps> = ({ is
                 <input
                   type="number"
                   step="0.5"
-                  min="0.1"
+                  min="0"
+                  placeholder="0.0h"
                   value={printTimeHours}
-                  onChange={(e) => setPrintTimeHours(parseFloat(e.target.value) || 1)}
+                  onChange={(e) => setPrintTimeHours(e.target.value === '' ? '' : parseFloat(e.target.value) || 0)}
                   className={`w-full px-3 py-2 font-mono font-bold rounded-xl border ${isDark ? 'bg-[#1e293b] border-slate-700 text-amber-400' : 'bg-slate-50 border-slate-200 text-amber-700'}`}
                 />
               </div>
@@ -287,9 +304,10 @@ export const CapacitySimulatorView: React.FC<CapacitySimulatorViewProps> = ({ is
                 </label>
                 <input
                   type="number"
-                  min="1"
+                  min="0"
+                  placeholder="0g"
                   value={weightGrams}
-                  onChange={(e) => setWeightGrams(parseInt(e.target.value) || 1)}
+                  onChange={(e) => setWeightGrams(e.target.value === '' ? '' : parseInt(e.target.value) || 0)}
                   className={`w-full px-3 py-2 font-mono font-bold rounded-xl border ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
                 />
               </div>
@@ -303,8 +321,10 @@ export const CapacitySimulatorView: React.FC<CapacitySimulatorViewProps> = ({ is
                 <input
                   type="number"
                   step="1"
+                  min="0"
+                  placeholder="R$ 0,00"
                   value={salePriceUnit}
-                  onChange={(e) => setSalePriceUnit(parseFloat(e.target.value) || 0)}
+                  onChange={(e) => setSalePriceUnit(e.target.value === '' ? '' : parseFloat(e.target.value) || 0)}
                   className={`w-full px-3 py-2 font-mono font-bold rounded-xl border ${isDark ? 'bg-[#1e293b] border-slate-700 text-emerald-400' : 'bg-slate-50 border-slate-200 text-emerald-700'}`}
                 />
               </div>
@@ -316,8 +336,9 @@ export const CapacitySimulatorView: React.FC<CapacitySimulatorViewProps> = ({ is
                 <input
                   type="number"
                   step="0.5"
+                  min="0"
                   value={packagingCost}
-                  onChange={(e) => setPackagingCost(parseFloat(e.target.value) || 0)}
+                  onChange={(e) => setPackagingCost(e.target.value === '' ? 0 : parseFloat(e.target.value) || 0)}
                   className={`w-full px-3 py-2 font-mono rounded-xl border ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
                 />
               </div>
@@ -408,26 +429,26 @@ export const CapacitySimulatorView: React.FC<CapacitySimulatorViewProps> = ({ is
 
             {/* The 24-hour visual block bar */}
             <div className="w-full h-10 rounded-xl bg-slate-900 border border-slate-700 p-1 flex gap-1 overflow-hidden">
-              {Array.from({ length: Math.min(24, Math.floor(24 / Math.max(0.5, printTimeHours))) }).map((_, idx) => (
+              {Array.from({ length: Math.min(24, Math.floor(24 / Math.max(0.5, numPrintTime || 1))) }).map((_, idx) => (
                 <div
                   key={idx}
                   className="h-full flex-1 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-500 text-slate-950 font-mono font-extrabold text-[10px] flex items-center justify-center shadow-xs"
-                  title={`Peça ${idx + 1}: ${printTimeHours}h`}
+                  title={`Peça ${idx + 1}: ${numPrintTime}h`}
                 >
-                  {printTimeHours}h
+                  {numPrintTime}h
                 </div>
               ))}
-              {24 % printTimeHours !== 0 && (
+              {numPrintTime > 0 && 24 % numPrintTime !== 0 && (
                 <div 
                   className="h-full rounded-lg bg-slate-800 text-slate-500 font-mono text-[9px] flex items-center justify-center px-2"
                   title="Tempo residual"
                 >
-                  {(24 % printTimeHours).toFixed(1)}h ociosa
+                  {(24 % numPrintTime).toFixed(1)}h ociosa
                 </div>
               )}
             </div>
             <p className="text-[11px] text-slate-400">
-              Cada bloco representa 1 ciclo de impressão de <strong>{printTimeHours}h</strong>. Em 24 horas, você conclui <strong>{piecesPerDayPerPrinter} peças por dia</strong>.
+              Cada bloco representa 1 ciclo de impressão de <strong>{numPrintTime}h</strong>. Em 24 horas, você conclui <strong>{piecesPerDayPerPrinter} peças por dia</strong>.
             </p>
           </div>
 
@@ -438,28 +459,28 @@ export const CapacitySimulatorView: React.FC<CapacitySimulatorViewProps> = ({ is
             </span>
 
             <div className="flex justify-between text-slate-300">
-              <span>Filamento ({totalFilamentKg} kg a R$ {filamentPriceKg.toFixed(2)}/kg):</span>
+              <span>Filamento ({totalFilamentKg} kg a R$ {numFilamentKg.toFixed(2)}/kg):</span>
               <strong className="font-mono text-rose-400">
-                - {formatBRL((monthlyPieces * weightGrams / 1000) * filamentPriceKg)}
+                - {formatBRL((monthlyPieces * numWeight / 1000) * numFilamentKg)}
               </strong>
             </div>
 
             <div className="flex justify-between text-slate-300">
-              <span>Energia Elétrica ({Math.round(monthlyPieces * printTimeHours)} horas totais):</span>
+              <span>Energia Elétrica ({Math.round(monthlyPieces * numPrintTime)} horas totais):</span>
               <strong className="font-mono text-rose-400">
-                - {formatBRL(monthlyPieces * printTimeHours * energyCostHour)}
+                - {formatBRL(monthlyPieces * numPrintTime * numEnergyHour)}
               </strong>
             </div>
 
             <div className="flex justify-between text-slate-300">
               <span>Embalagens ({monthlyPieces} envios):</span>
               <strong className="font-mono text-rose-400">
-                - {formatBRL(monthlyPieces * packagingCost)}
+                - {formatBRL(monthlyPieces * numPackaging)}
               </strong>
             </div>
 
             <div className="pt-2 border-t border-slate-700 flex justify-between text-slate-200">
-              <span>Receita Bruta com Vendas ({monthlyPieces}x {formatBRL(salePriceUnit)}):</span>
+              <span>Receita Bruta com Vendas ({monthlyPieces}x {formatBRL(numSalePrice)}):</span>
               <strong className="font-mono text-cyan-400 text-sm">{formatBRL(totalRevenueMonth)}</strong>
             </div>
 
@@ -476,7 +497,7 @@ export const CapacitySimulatorView: React.FC<CapacitySimulatorViewProps> = ({ is
               <span>Insight Estratégico Maker:</span>
             </strong>
             <p className="text-slate-300 text-[11px] leading-relaxed">
-              Produzindo <strong>{productName}</strong> por {daysPerMonth} dias ({printerCount} máquina{printerCount > 1 ? 's' : ''}), você fatura <strong>{formatBRL(totalRevenueMonth)}</strong>, gasta <strong>{formatBRL(totalCostMonth)}</strong> com insumos e embolsa <strong>{formatBRL(totalProfitMonth)} de lucro limpo</strong>!
+              Produzindo <strong>{productName || 'sua peça'}</strong> por {daysPerMonth} dias ({printerCount} máquina{printerCount > 1 ? 's' : ''}), você fatura <strong>{formatBRL(totalRevenueMonth)}</strong>, gasta <strong>{formatBRL(totalCostMonth)}</strong> com insumos e embolsa <strong>{formatBRL(totalProfitMonth)} de lucro limpo</strong>!
             </p>
           </div>
         </div>

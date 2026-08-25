@@ -18,7 +18,8 @@ import {
   Percent,
   Clock,
   Box,
-  Users
+  Users,
+  Sparkles
 } from 'lucide-react';
 import { AppDashboardData } from '../../types';
 
@@ -33,93 +34,90 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ data, isDark }) => {
   const [salesTypeFilter, setSalesTypeFilter] = useState('all');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
+  // Profitability by product report data (Limpo por Padrão)
+  const [productPerformance, setProductPerformance] = useState<Array<{
+    name: string;
+    category: string;
+    salesCount: number;
+    hoursTotal: string;
+    gramsTotal: string;
+    totalCost: number;
+    totalRevenue: number;
+    netProfit: number;
+    margin: number;
+    type: string;
+  }>>([]);
+
   const showToast = (msg: string) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(null), 3000);
   };
 
-  // Profitability by product report data
-  const productPerformance = [
-    {
-      name: 'Sagrada Familia 70%',
-      category: 'Religiosa',
-      salesCount: 18,
-      hoursTotal: '81h',
-      gramsTotal: '1.584g',
-      totalCost: 159.30,
-      totalRevenue: 1273.68,
-      netProfit: 1114.38,
-      margin: 87.5,
-      type: 'B2B/B2C'
-    },
-    {
-      name: 'Vaso Espiral',
-      category: 'Decoração',
-      salesCount: 24,
-      hoursTotal: '36h',
-      gramsTotal: '960g',
-      totalCost: 96.48,
-      totalRevenue: 770.88,
-      netProfit: 674.40,
-      margin: 87.5,
-      type: 'B2C'
-    },
-    {
-      name: 'Suporte Notebook Articulado',
-      category: 'Tech',
-      salesCount: 15,
-      hoursTotal: '48h',
-      gramsTotal: '1.800g',
-      totalCost: 180.45,
-      totalRevenue: 721.80,
-      netProfit: 541.35,
-      margin: 75.0,
-      type: 'B2B'
-    },
-    {
-      name: 'Chaveiro Gato (MultiColor)',
-      category: 'Chaveiro',
-      salesCount: 65,
-      hoursTotal: '45.5h',
-      gramsTotal: '1.170g',
-      totalCost: 124.15,
-      totalRevenue: 496.60,
-      netProfit: 372.45,
-      margin: 75.0,
-      type: 'B2B'
-    },
-    {
-      name: 'Mini Capivara Crochet',
-      category: 'Articulado',
-      salesCount: 10,
-      hoursTotal: '50h',
-      gramsTotal: '720g',
-      totalCost: 72.50,
-      totalRevenue: 580.00,
-      netProfit: 507.50,
-      margin: 87.5,
-      type: 'B2C'
-    },
-    {
-      name: 'Copo café Personalizavel',
-      category: 'Chaveiro',
-      salesCount: 30,
-      hoursTotal: '45h',
-      gramsTotal: '570g',
-      totalCost: 65.10,
-      totalRevenue: 519.60,
-      netProfit: 454.50,
-      margin: 87.5,
-      type: 'B2B'
-    }
-  ];
+  const handleLoadDemoReports = () => {
+    setProductPerformance([
+      {
+        name: 'Sagrada Familia 70%',
+        category: 'Religiosa',
+        salesCount: 18,
+        hoursTotal: '81h',
+        gramsTotal: '1.584g',
+        totalCost: 159.30,
+        totalRevenue: 1273.68,
+        netProfit: 1114.38,
+        margin: 87.5,
+        type: 'B2B/B2C'
+      },
+      {
+        name: 'Vaso Espiral',
+        category: 'Decoração',
+        salesCount: 24,
+        hoursTotal: '36h',
+        gramsTotal: '960g',
+        totalCost: 96.48,
+        totalRevenue: 770.88,
+        netProfit: 674.40,
+        margin: 87.5,
+        type: 'B2C'
+      },
+      {
+        name: 'Suporte Notebook Articulado',
+        category: 'Tech',
+        salesCount: 15,
+        hoursTotal: '48h',
+        gramsTotal: '1.800g',
+        totalCost: 180.45,
+        totalRevenue: 721.80,
+        netProfit: 541.35,
+        margin: 75.0,
+        type: 'B2B'
+      },
+      {
+        name: 'Chaveiro Gato (MultiColor)',
+        category: 'Chaveiro',
+        salesCount: 65,
+        hoursTotal: '45.5h',
+        gramsTotal: '1.170g',
+        totalCost: 124.15,
+        totalRevenue: 496.60,
+        netProfit: 372.45,
+        margin: 75.0,
+        type: 'B2B'
+      }
+    ]);
+    showToast('Relatório de demonstração carregado!');
+  };
+
+  const handleClearReports = () => {
+    setProductPerformance([]);
+    showToast('Relatórios limpos.');
+  };
 
   const formatBRL = (val: number) => `R$ ${val.toFixed(2).replace('.', ',')}`;
 
   const totalRevenue = productPerformance.reduce((acc, p) => acc + p.totalRevenue, 0);
   const totalCost = productPerformance.reduce((acc, p) => acc + p.totalCost, 0);
   const totalProfit = totalRevenue - totalCost;
-  const overallMargin = ((totalProfit / totalRevenue) * 100).toFixed(1);
+  const overallMargin = totalRevenue > 0 ? ((totalProfit / totalRevenue) * 100).toFixed(1) : '0.0';
 
   const filteredProducts = productPerformance.filter(p => {
     if (categoryFilter !== 'all' && p.category !== categoryFilter) return false;
@@ -150,8 +148,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ data, isDark }) => {
               <h1 className="text-lg sm:text-xl font-bold tracking-tight">
                 Relatórios Gerenciais & DRE de Impressão 3D
               </h1>
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-mono font-bold">
-                OUTUBRO / 2023
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-mono font-bold uppercase">
+                {new Date().toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' })}
               </span>
             </div>
             <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -161,6 +159,24 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ data, isDark }) => {
 
           {/* Export Actions */}
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleLoadDemoReports}
+              className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 text-xs font-semibold border border-slate-700 transition-colors cursor-pointer"
+            >
+              ✨ Carregar Exemplo
+            </button>
+
+            {productPerformance.length > 0 && (
+              <button
+                type="button"
+                onClick={handleClearReports}
+                className="px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-slate-300 text-xs font-semibold border border-slate-700/80 transition-colors cursor-pointer"
+              >
+                Limpar
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => showToast('Planilha Excel (.XLSX) gerada com todos os dados e fórmulas!')}
@@ -416,59 +432,82 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ data, isDark }) => {
           </div>
         </div>
 
-        {/* Table */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className={`border-b ${isDark ? 'border-slate-800 text-slate-400 font-bold' : 'border-slate-200 text-slate-600 font-bold'}`}>
-              <tr>
-                <th className="py-3 px-3">PRODUTO</th>
-                <th className="py-3 px-3">CATEGORIA</th>
-                <th className="py-3 px-3 text-center">VENDAS</th>
-                <th className="py-3 px-3 text-center">HORAS TOTAIS</th>
-                <th className="py-3 px-3 text-center">FILAMENTO</th>
-                <th className="py-3 px-3 text-right">CUSTO TOTAL</th>
-                <th className="py-3 px-3 text-right">RECEITA BRUTA</th>
-                <th className="py-3 px-3 text-right">LUCRO LÍQUIDO</th>
-                <th className="py-3 px-3 text-center">MARGEM</th>
-              </tr>
-            </thead>
-            <tbody className={`divide-y ${isDark ? 'divide-slate-800/60' : 'divide-slate-200'}`}>
-              {filteredProducts.map((item, idx) => (
-                <tr key={idx} className={`transition-colors ${isDark ? 'hover:bg-[#1e293b]/60' : 'hover:bg-slate-50'}`}>
-                  <td className="py-3 px-3 font-semibold text-slate-200">
-                    {item.name}
-                  </td>
-                  <td className="py-3 px-3 text-slate-400">
-                    {item.category}
-                  </td>
-                  <td className="py-3 px-3 text-center font-mono font-bold text-amber-400">
-                    {item.salesCount} un
-                  </td>
-                  <td className="py-3 px-3 text-center font-mono text-slate-300">
-                    {item.hoursTotal}
-                  </td>
-                  <td className="py-3 px-3 text-center font-mono text-slate-300">
-                    {item.gramsTotal}
-                  </td>
-                  <td className="py-3 px-3 text-right font-mono text-rose-400">
-                    {formatBRL(item.totalCost)}
-                  </td>
-                  <td className="py-3 px-3 text-right font-mono font-bold text-cyan-400">
-                    {formatBRL(item.totalRevenue)}
-                  </td>
-                  <td className="py-3 px-3 text-right font-mono font-bold text-emerald-400">
-                    {formatBRL(item.netProfit)}
-                  </td>
-                  <td className="py-3 px-3 text-center">
-                    <span className="inline-block px-2 py-0.5 rounded-full font-mono font-bold text-[10px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                      {item.margin}%
-                    </span>
-                  </td>
+        {/* Table or Empty State */}
+        {filteredProducts.length === 0 ? (
+          <div className="py-12 px-4 text-center flex flex-col items-center justify-center">
+            <div className={`w-14 h-14 rounded-2xl flex items-center justify-center mb-3 ${
+              isDark ? 'bg-slate-800 text-slate-500' : 'bg-slate-100 text-slate-400'
+            }`}>
+              <BarChart3 className="w-7 h-7" />
+            </div>
+            <h3 className="text-sm font-bold text-slate-300 mb-1">
+              Nenhuma venda registrada no período
+            </h3>
+            <p className="text-xs text-slate-500 max-w-md mb-4">
+              À medida que você emitir orçamentos aprovados e registrar vendas na aba Pedidos, os dados consolidados de faturamento e margem real aparecerão aqui.
+            </p>
+            <button
+              type="button"
+              onClick={handleLoadDemoReports}
+              className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 text-xs font-semibold flex items-center gap-2 cursor-pointer transition-colors border border-slate-700"
+            >
+              <Sparkles className="w-3.5 h-3.5" /> Carregar relatório de demonstração
+            </button>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className={`border-b ${isDark ? 'border-slate-800 text-slate-400 font-bold' : 'border-slate-200 text-slate-600 font-bold'}`}>
+                <tr>
+                  <th className="py-3 px-3">PRODUTO</th>
+                  <th className="py-3 px-3">CATEGORIA</th>
+                  <th className="py-3 px-3 text-center">VENDAS</th>
+                  <th className="py-3 px-3 text-center">HORAS TOTAIS</th>
+                  <th className="py-3 px-3 text-center">FILAMENTO</th>
+                  <th className="py-3 px-3 text-right">CUSTO TOTAL</th>
+                  <th className="py-3 px-3 text-right">RECEITA BRUTA</th>
+                  <th className="py-3 px-3 text-right">LUCRO LÍQUIDO</th>
+                  <th className="py-3 px-3 text-center">MARGEM</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className={`divide-y ${isDark ? 'divide-slate-800/60' : 'divide-slate-200'}`}>
+                {filteredProducts.map((item, idx) => (
+                  <tr key={idx} className={`transition-colors ${isDark ? 'hover:bg-[#1e293b]/60' : 'hover:bg-slate-50'}`}>
+                    <td className="py-3 px-3 font-semibold text-slate-200">
+                      {item.name}
+                    </td>
+                    <td className="py-3 px-3 text-slate-400">
+                      {item.category}
+                    </td>
+                    <td className="py-3 px-3 text-center font-mono font-bold text-amber-400">
+                      {item.salesCount} un
+                    </td>
+                    <td className="py-3 px-3 text-center font-mono text-slate-300">
+                      {item.hoursTotal}
+                    </td>
+                    <td className="py-3 px-3 text-center font-mono text-slate-300">
+                      {item.gramsTotal}
+                    </td>
+                    <td className="py-3 px-3 text-right font-mono text-rose-400">
+                      {formatBRL(item.totalCost)}
+                    </td>
+                    <td className="py-3 px-3 text-right font-mono font-bold text-cyan-400">
+                      {formatBRL(item.totalRevenue)}
+                    </td>
+                    <td className="py-3 px-3 text-right font-mono font-bold text-emerald-400">
+                      {formatBRL(item.netProfit)}
+                    </td>
+                    <td className="py-3 px-3 text-center">
+                      <span className="inline-block px-2 py-0.5 rounded-full font-mono font-bold text-[10px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                        {item.margin}%
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );

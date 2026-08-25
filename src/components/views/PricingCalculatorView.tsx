@@ -18,7 +18,10 @@ import {
   Check,
   ArrowRight,
   ShieldCheck,
-  FileText
+  FileText,
+  Store,
+  Tag,
+  Sliders
 } from 'lucide-react';
 import { PricingCalculatorForm, PricingCalculationResult } from '../../types';
 
@@ -35,21 +38,27 @@ export const PricingCalculatorView: React.FC<PricingCalculatorViewProps> = ({
   onRegisterSale,
   onOpenQuoteWithItem,
 }) => {
-  // Input Form State
-  const [itemName, setItemName] = useState('Vaso Espiral');
-  const [filamentType, setFilamentType] = useState('PLA Bambu Verde');
-  const [filamentPriceKg, setFilamentPriceKg] = useState(90.00); // R$ 90,00 por kg (R$ 0,09/g)
-  const [printWeightGrams, setPrintWeightGrams] = useState(40); // 40g
-  const [printTimeHours, setPrintTimeHours] = useState(1.5); // 1.5 horas
-  const [energyCostKwh, setEnergyCostKwh] = useState(0.95); // R$ 0,95 por kWh
-  const [printerPowerWatts, setPrinterPowerWatts] = useState(120); // 120W Bambu Lab A1 Mini
-  const [failureRatePercentage, setFailureRatePercentage] = useState(5); // 5%
-  const [packagingCost, setPackagingCost] = useState(1.50); // Embalagem
-  const [quantity, setQuantity] = useState(1);
+  // Input Form State (100% Limpo por Padrão)
+  const [itemName, setItemName] = useState('');
+  const [filamentType, setFilamentType] = useState('PLA');
+  const [filamentPriceKg, setFilamentPriceKg] = useState<number | string>(90.00); // R$ 90,00 por kg (R$ 0,09/g)
+  const [printWeightGrams, setPrintWeightGrams] = useState<number | string>('');
+  const [printTimeHours, setPrintTimeHours] = useState<number | string>('');
+  const [energyCostKwh, setEnergyCostKwh] = useState<number | string>(0.95); // R$ 0,95 por kWh
+  const [printerPowerWatts, setPrinterPowerWatts] = useState<number | string>(120); // 120W FDM Maker
+  const [failureRatePercentage, setFailureRatePercentage] = useState<number | string>(5); // 5%
+  const [packagingCost, setPackagingCost] = useState<number | string>(0);
+  const [quantity, setQuantity] = useState<number | string>(1);
 
   // Pricing Strategy (Simple, Clear & Direct)
   const [strategy, setStrategy] = useState<'b2b' | 'b2c' | 'premium' | 'custom'>('b2c');
   const [customMultiplier, setCustomMultiplier] = useState(5.0);
+
+  // Marketplace & E-commerce Simulation State
+  const [selectedChannel, setSelectedChannel] = useState<'shopee' | 'ml' | 'tiktok' | 'direct' | 'custom'>('shopee');
+  const [marketplaceFeePercent, setMarketplaceFeePercent] = useState<number | string>(14); // Shopee: 14% padrão
+  const [marketplaceFixedFee, setMarketplaceFixedFee] = useState<number | string>(4.00); // Shopee: R$ 4,00 taxa fixa
+  const [marketplaceCustomPrice, setMarketplaceCustomPrice] = useState<number | string>(''); // Preço personalizado de anúncio
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -58,16 +67,64 @@ export const PricingCalculatorView: React.FC<PricingCalculatorViewProps> = ({
     setTimeout(() => setToastMessage(null), 3500);
   };
 
+  const numWeight = typeof printWeightGrams === 'number' ? printWeightGrams : parseFloat(printWeightGrams) || 0;
+  const numTime = typeof printTimeHours === 'number' ? printTimeHours : parseFloat(printTimeHours) || 0;
+  const numFilamentKg = typeof filamentPriceKg === 'number' ? filamentPriceKg : parseFloat(filamentPriceKg) || 90;
+  const numEnergy = typeof energyCostKwh === 'number' ? energyCostKwh : parseFloat(energyCostKwh) || 0.95;
+  const numWatts = typeof printerPowerWatts === 'number' ? printerPowerWatts : parseFloat(printerPowerWatts) || 120;
+  const numFailure = typeof failureRatePercentage === 'number' ? failureRatePercentage : parseFloat(failureRatePercentage) || 0;
+  const numPkg = typeof packagingCost === 'number' ? packagingCost : parseFloat(packagingCost) || 0;
+  const numQty = typeof quantity === 'number' ? quantity : parseInt(quantity) || 1;
+
+  const numMktPercent = typeof marketplaceFeePercent === 'number' ? marketplaceFeePercent : parseFloat(marketplaceFeePercent) || 0;
+  const numMktFixed = typeof marketplaceFixedFee === 'number' ? marketplaceFixedFee : parseFloat(marketplaceFixedFee) || 0;
+
+  const handleSelectChannel = (channel: 'shopee' | 'ml' | 'tiktok' | 'direct' | 'custom') => {
+    setSelectedChannel(channel);
+    setMarketplaceCustomPrice('');
+    if (channel === 'direct') {
+      setMarketplaceFeePercent(0);
+      setMarketplaceFixedFee(0);
+    } else if (channel === 'shopee') {
+      setMarketplaceFeePercent(14);
+      setMarketplaceFixedFee(4.00);
+    } else if (channel === 'ml') {
+      setMarketplaceFeePercent(17);
+      setMarketplaceFixedFee(6.50);
+    } else if (channel === 'tiktok') {
+      setMarketplaceFeePercent(10);
+      setMarketplaceFixedFee(0);
+    }
+  };
+
+  const handleLoadSample = () => {
+    setItemName('Vaso Espiral Decorativo');
+    setPrintWeightGrams(45);
+    setPrintTimeHours(1.8);
+    setPackagingCost(1.50);
+    setQuantity(1);
+    triggerToast('Exemplo de precificação carregado!');
+  };
+
+  const handleClear = () => {
+    setItemName('');
+    setPrintWeightGrams('');
+    setPrintTimeHours('');
+    setPackagingCost(0);
+    setQuantity(1);
+    triggerToast('Campos limpos!');
+  };
+
   // 1. CÁLCULO DE CUSTO REAL DIRETO (Sem confusão!)
   // Custo Filamento = (Peso em gramas / 1000) * Preço do Kg
-  const filamentCost = (printWeightGrams / 1000) * filamentPriceKg;
+  const filamentCost = (numWeight / 1000) * numFilamentKg;
   // Custo Energia = (Watts / 1000) * Horas * Preço do kWh
-  const energyCost = (printerPowerWatts / 1000) * printTimeHours * energyCostKwh;
+  const energyCost = (numWatts / 1000) * numTime * numEnergy;
   // Custo Perda / Desgaste = (Filamento + Energia) * (taxa / 100)
-  const failureCost = (filamentCost + energyCost) * (failureRatePercentage / 100);
+  const failureCost = (filamentCost + energyCost) * (numFailure / 100);
   // Custo Unitário Total
-  const unitCost = filamentCost + energyCost + failureCost + packagingCost;
-  const totalCost = unitCost * quantity;
+  const unitCost = filamentCost + energyCost + failureCost + numPkg;
+  const totalCost = unitCost * numQty;
 
   // 2. MULTIPLICADOR DE PREÇO (Estratégia Clara)
   let activeMultiplier = 4.0;
@@ -78,24 +135,75 @@ export const PricingCalculatorView: React.FC<PricingCalculatorViewProps> = ({
 
   // 3. PREÇOS E LUCRO
   const suggestedUnitPrice = Number((unitCost * activeMultiplier).toFixed(2));
-  const suggestedTotalPrice = Number((suggestedUnitPrice * quantity).toFixed(2));
+  const suggestedTotalPrice = Number((suggestedUnitPrice * numQty).toFixed(2));
   const unitProfit = Number((suggestedUnitPrice - unitCost).toFixed(2));
-  const totalProfit = Number((unitProfit * quantity).toFixed(2));
+  const totalProfit = Number((unitProfit * numQty).toFixed(2));
   const netMargin = suggestedUnitPrice > 0 ? Number(((unitProfit / suggestedUnitPrice) * 100).toFixed(1)) : 0;
 
   // Preço B2B e B2C fixos para comparação
   const priceB2B = Number((unitCost * 3.0).toFixed(2));
   const priceB2C = Number((unitCost * 6.0).toFixed(2));
 
+  // 4. PRECIFICAÇÃO E TAXAS DE MARKETPLACES (Shopee, Mercado Livre, TikTok Shop)
+  const baseTargetPrice = suggestedUnitPrice > 0 ? suggestedUnitPrice : (unitCost > 0 ? unitCost * 4 : 0);
+  const desiredProfit = Math.max(0, baseTargetPrice - unitCost);
+
+  // Preço Sugerido para o Anúncio no Marketplace (repassa taxas sem perder seu lucro líquido)
+  // Fórmula: Preço = (Custo + LucroDesejado + TaxaFixa) / (1 - Taxa%)
+  const suggestedMarketplacePrice = (numMktPercent < 100 && (unitCost > 0 || desiredProfit > 0))
+    ? Number(((unitCost + desiredProfit + numMktFixed) / (1 - (numMktPercent / 100))).toFixed(2))
+    : baseTargetPrice;
+
+  // Preço de anúncio ativo (personalizado pelo usuário ou sugerido)
+  const activeListingPrice = marketplaceCustomPrice !== ''
+    ? (typeof marketplaceCustomPrice === 'number' ? marketplaceCustomPrice : parseFloat(marketplaceCustomPrice) || 0)
+    : suggestedMarketplacePrice;
+
+  // Taxa total retida pelo Marketplace (R$)
+  const totalMarketplaceCut = Number(((activeListingPrice * (numMktPercent / 100)) + numMktFixed).toFixed(2));
+  // Valor Líquido Repassado para você (R$)
+  const netPayout = Number((activeListingPrice - totalMarketplaceCut).toFixed(2));
+  // Lucro Líquido Real que entra no seu bolso
+  const netMarketplaceProfit = Number((netPayout - unitCost).toFixed(2));
+  // Margem Líquida Real do Anúncio (%)
+  const netMarketplaceMargin = activeListingPrice > 0 ? Number(((netMarketplaceProfit / activeListingPrice) * 100).toFixed(1)) : 0;
+
+  // Helpers para Comparativo Multi-Canal
+  const getChannelData = (percent: number, fixed: number) => {
+    const listing = (unitCost > 0 || desiredProfit > 0)
+      ? Number(((unitCost + desiredProfit + fixed) / (1 - (percent / 100))).toFixed(2))
+      : 0;
+    const cut = Number(((listing * (percent / 100)) + fixed).toFixed(2));
+    const payout = Number((listing - cut).toFixed(2));
+    const profit = Number((payout - unitCost).toFixed(2));
+    const margin = listing > 0 ? Number(((profit / listing) * 100).toFixed(1)) : 0;
+    return { listing, cut, payout, profit, margin };
+  };
+
+  const directData = {
+    listing: baseTargetPrice,
+    cut: 0,
+    payout: baseTargetPrice,
+    profit: Number((baseTargetPrice - unitCost).toFixed(2)),
+    margin: baseTargetPrice > 0 ? Number((((baseTargetPrice - unitCost) / baseTargetPrice) * 100).toFixed(1)) : 0,
+  };
+  const shopeeData = getChannelData(14, 4.00);
+  const mlData = getChannelData(17, 6.50);
+  const tiktokData = getChannelData(10, 0);
+
   const formatBRL = (val: number) => `R$ ${val.toFixed(2).replace('.', ',')}`;
 
   const handleSaveItem = () => {
+    if (!itemName.trim() || numWeight <= 0) {
+      triggerToast('Informe o nome e peso da peça antes de salvar.');
+      return;
+    }
     onSaveAsItem?.({
-      name: itemName,
+      name: itemName.trim(),
       category: 'Geral',
-      timeHours: printTimeHours,
-      weightGrams: printWeightGrams,
-      accessoryCost: packagingCost,
+      timeHours: numTime,
+      weightGrams: numWeight,
+      accessoryCost: numPkg,
       cost: unitCost,
       priceB2B: priceB2B,
       priceB2C: priceB2C,
@@ -104,10 +212,14 @@ export const PricingCalculatorView: React.FC<PricingCalculatorViewProps> = ({
   };
 
   const handleRegisterSale = () => {
+    if (!itemName.trim()) {
+      triggerToast('Informe o nome da peça para registrar a venda.');
+      return;
+    }
     onRegisterSale?.({
       id: `#VND-${Math.floor(1000 + Math.random() * 9000)}`,
       client: 'Cliente Balcão',
-      item: `${quantity}x ${itemName}`,
+      item: `${numQty}x ${itemName}`,
       value: formatBRL(suggestedTotalPrice),
       profit: formatBRL(totalProfit),
       status: 'Imprimindo',
@@ -117,9 +229,9 @@ export const PricingCalculatorView: React.FC<PricingCalculatorViewProps> = ({
 
   const handleOpenQuote = () => {
     onOpenQuoteWithItem?.({
-      description: itemName,
+      description: itemName.trim() || 'Impressão 3D Personalizada',
       filamentType,
-      quantity,
+      quantity: numQty,
       unitPrice: suggestedUnitPrice,
     });
     triggerToast('Item enviado para o Emissor de Orçamentos!');
@@ -136,35 +248,47 @@ export const PricingCalculatorView: React.FC<PricingCalculatorViewProps> = ({
       )}
 
       {/* Header */}
-      <div className={`p-5 rounded-2xl border flex flex-wrap items-center justify-between gap-4 ${
-        isDark ? 'bg-[#111827] border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900 shadow-sm'
-      }`}>
-        <div>
-          <div className="flex items-center gap-2.5">
-            <span className="p-1.5 rounded-lg bg-amber-500/20 text-amber-400">
-              <Calculator className="w-5 h-5" />
-            </span>
-            <h1 className="text-lg sm:text-xl font-bold tracking-tight">
-              Calculadora de Precificação Descomplicada
-            </h1>
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-mono font-bold">
-              PREÇO TRANSPARENTE
-            </span>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <div className="w-10 h-10 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-500">
+            <Calculator className="w-5 h-5" />
           </div>
-          <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-            Veja exatamente quanto você gasta por peça e escolha a margem ideal para o seu bolso sem fórmulas confusas
-          </p>
+          <div>
+            <h1 className="text-lg font-bold tracking-tight">Calculadora de Custos & Precificação 3D</h1>
+            <p className="text-xs text-slate-400">
+              Calcule custos de filamento, energia e margem real de venda da peça.
+            </p>
+          </div>
         </div>
 
-        {/* Quick Action to Quote */}
-        <button
-          type="button"
-          onClick={handleOpenQuote}
-          className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold shadow-md shadow-amber-950/40 transition-all cursor-pointer flex items-center gap-2"
-        >
-          <FileText className="w-4 h-4 stroke-[2.5]" />
-          <span>Gerar Orçamento com este Preço</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleLoadSample}
+            className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 text-xs font-semibold flex items-center gap-1.5 cursor-pointer border border-slate-700 transition-colors"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Exemplo</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleClear}
+            className="px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-slate-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer border border-slate-700/80 transition-colors"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Limpar</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleOpenQuote}
+            className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold shadow-md shadow-amber-950/40 transition-all cursor-pointer flex items-center gap-2"
+          >
+            <FileText className="w-4 h-4 stroke-[2.5]" />
+            <span>Gerar Orçamento</span>
+          </button>
+        </div>
       </div>
 
       {/* Main 2-Column Grid: Left Inputs vs Right Clear Price Decision */}
@@ -178,7 +302,7 @@ export const PricingCalculatorView: React.FC<PricingCalculatorViewProps> = ({
               <Layers className="w-4 h-4 text-cyan-400" />
               <span>1. Custos de Produção da Peça</span>
             </h2>
-            <span className="text-[10px] text-slate-400 font-mono">Bambu Lab A1 Mini</span>
+            <span className="text-[10px] text-slate-400 font-mono">Impressora FDM 3D</span>
           </div>
 
           {/* Inputs */}
@@ -187,6 +311,7 @@ export const PricingCalculatorView: React.FC<PricingCalculatorViewProps> = ({
               <label className="block text-[11px] font-bold text-slate-400 mb-1">Nome da Peça / Modelo</label>
               <input
                 type="text"
+                placeholder="Ex: Suporte Articulado / Vaso Decorativo"
                 value={itemName}
                 onChange={(e) => setItemName(e.target.value)}
                 className={`w-full px-3 py-2 rounded-xl border ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
@@ -198,9 +323,10 @@ export const PricingCalculatorView: React.FC<PricingCalculatorViewProps> = ({
                 <label className="block text-[11px] font-bold text-slate-400 mb-1">Peso da Peça (Gramas)</label>
                 <input
                   type="number"
-                  min="1"
+                  min="0"
+                  placeholder="0g"
                   value={printWeightGrams}
-                  onChange={(e) => setPrintWeightGrams(parseFloat(e.target.value) || 0)}
+                  onChange={(e) => setPrintWeightGrams(e.target.value === '' ? '' : parseFloat(e.target.value) || 0)}
                   className={`w-full px-3 py-2 font-mono font-bold rounded-xl border ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
                 />
               </div>
@@ -210,9 +336,10 @@ export const PricingCalculatorView: React.FC<PricingCalculatorViewProps> = ({
                 <input
                   type="number"
                   step="0.1"
-                  min="0.1"
+                  min="0"
+                  placeholder="0.0h"
                   value={printTimeHours}
-                  onChange={(e) => setPrintTimeHours(parseFloat(e.target.value) || 0)}
+                  onChange={(e) => setPrintTimeHours(e.target.value === '' ? '' : parseFloat(e.target.value) || 0)}
                   className={`w-full px-3 py-2 font-mono font-bold rounded-xl border ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
                 />
               </div>
@@ -225,7 +352,7 @@ export const PricingCalculatorView: React.FC<PricingCalculatorViewProps> = ({
                   type="number"
                   step="5"
                   value={filamentPriceKg}
-                  onChange={(e) => setFilamentPriceKg(parseFloat(e.target.value) || 0)}
+                  onChange={(e) => setFilamentPriceKg(e.target.value === '' ? '' : parseFloat(e.target.value) || 0)}
                   className={`w-full px-3 py-2 font-mono rounded-xl border ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
                 />
               </div>
@@ -236,7 +363,7 @@ export const PricingCalculatorView: React.FC<PricingCalculatorViewProps> = ({
                   type="number"
                   step="0.5"
                   value={packagingCost}
-                  onChange={(e) => setPackagingCost(parseFloat(e.target.value) || 0)}
+                  onChange={(e) => setPackagingCost(e.target.value === '' ? '' : parseFloat(e.target.value) || 0)}
                   className={`w-full px-3 py-2 font-mono rounded-xl border ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
                 />
               </div>
@@ -248,7 +375,7 @@ export const PricingCalculatorView: React.FC<PricingCalculatorViewProps> = ({
                 type="number"
                 min="1"
                 value={quantity}
-                onChange={(e) => setQuantity(parseInt(e.target.value) || 1)}
+                onChange={(e) => setQuantity(e.target.value === '' ? 1 : parseInt(e.target.value) || 1)}
                 className={`w-full px-3 py-2 font-mono font-bold rounded-xl border ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
               />
             </div>
@@ -260,11 +387,11 @@ export const PricingCalculatorView: React.FC<PricingCalculatorViewProps> = ({
               Detalhamento de Custo Unitário:
             </span>
             <div className="flex justify-between text-slate-300">
-              <span>Filamento ({printWeightGrams}g):</span>
+              <span>Filamento ({numWeight}g):</span>
               <strong className="font-mono">{formatBRL(filamentCost)}</strong>
             </div>
             <div className="flex justify-between text-slate-300">
-              <span>Energia Elétrica ({printTimeHours}h):</span>
+              <span>Energia Elétrica ({numTime}h):</span>
               <strong className="font-mono">{formatBRL(energyCost)}</strong>
             </div>
             <div className="flex justify-between text-slate-300">
@@ -273,7 +400,7 @@ export const PricingCalculatorView: React.FC<PricingCalculatorViewProps> = ({
             </div>
             <div className="flex justify-between text-slate-300">
               <span>Embalagem / Saquinho:</span>
-              <strong className="font-mono">{formatBRL(packagingCost)}</strong>
+              <strong className="font-mono">{formatBRL(numPkg)}</strong>
             </div>
 
             <div className="pt-2 border-t border-slate-700 flex justify-between items-baseline">
@@ -415,6 +542,313 @@ export const PricingCalculatorView: React.FC<PricingCalculatorViewProps> = ({
               <ShoppingCart className="w-4 h-4" />
               <span>Registrar Venda Direta</span>
             </button>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. SIMULADOR DE TAXAS DE MARKETPLACES (Shopee, Mercado Livre, TikTok Shop) */}
+      <div className={`p-5 sm:p-6 rounded-2xl border space-y-5 transition-all ${
+        isDark ? 'bg-[#111827] border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900 shadow-sm'
+      }`}>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="p-1.5 rounded-lg bg-amber-500/20 text-amber-400">
+                <Store className="w-5 h-5" />
+              </span>
+              <h2 className="text-base sm:text-lg font-bold tracking-tight">
+                Simulador de Taxas de Marketplaces & E-commerce
+              </h2>
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 font-mono font-bold">
+                SHOPEE / MERCADO LIVRE / TIKTOK
+              </span>
+            </div>
+            <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+              Descubra exatamente quanto cobrar nos marketplaces para cobrir as comissões e saber quanto realmente vai cair na sua conta.
+            </p>
+          </div>
+        </div>
+
+        {/* Channel Selection Buttons */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          <button
+            type="button"
+            onClick={() => handleSelectChannel('shopee')}
+            className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+              selectedChannel === 'shopee'
+                ? 'bg-orange-950/50 border-orange-500 ring-2 ring-orange-500/30'
+                : isDark ? 'bg-[#1e293b]/60 border-slate-700 hover:border-slate-600' : 'bg-slate-50 border-slate-200'
+            }`}
+          >
+            <span className="text-[10px] font-bold uppercase text-orange-400 block">Shopee Brasil</span>
+            <strong className="text-xs text-white block mt-0.5">14% + R$ 4,00</strong>
+            <span className="text-[9px] text-slate-400 block mt-0.5">Taxa padrão de venda</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSelectChannel('ml')}
+            className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+              selectedChannel === 'ml'
+                ? 'bg-yellow-950/50 border-yellow-500 ring-2 ring-yellow-500/30'
+                : isDark ? 'bg-[#1e293b]/60 border-slate-700 hover:border-slate-600' : 'bg-slate-50 border-slate-200'
+            }`}
+          >
+            <span className="text-[10px] font-bold uppercase text-yellow-400 block">Mercado Livre</span>
+            <strong className="text-xs text-white block mt-0.5">17% + R$ 6,50</strong>
+            <span className="text-[9px] text-slate-400 block mt-0.5">Anúncio Premium (&lt; R$79)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSelectChannel('tiktok')}
+            className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+              selectedChannel === 'tiktok'
+                ? 'bg-purple-950/50 border-purple-500 ring-2 ring-purple-500/30'
+                : isDark ? 'bg-[#1e293b]/60 border-slate-700 hover:border-slate-600' : 'bg-slate-50 border-slate-200'
+            }`}
+          >
+            <span className="text-[10px] font-bold uppercase text-purple-400 block">TikTok Shop</span>
+            <strong className="text-xs text-white block mt-0.5">10% comissão</strong>
+            <span className="text-[9px] text-slate-400 block mt-0.5">Taxa de plataforma</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSelectChannel('direct')}
+            className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+              selectedChannel === 'direct'
+                ? 'bg-emerald-950/50 border-emerald-500 ring-2 ring-emerald-500/30'
+                : isDark ? 'bg-[#1e293b]/60 border-slate-700 hover:border-slate-600' : 'bg-slate-50 border-slate-200'
+            }`}
+          >
+            <span className="text-[10px] font-bold uppercase text-emerald-400 block">Venda Direta / Pix</span>
+            <strong className="text-xs text-white block mt-0.5">0% (Sem Taxas)</strong>
+            <span className="text-[9px] text-slate-400 block mt-0.5">100% no seu bolso</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSelectChannel('custom')}
+            className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+              selectedChannel === 'custom'
+                ? 'bg-cyan-950/50 border-cyan-500 ring-2 ring-cyan-500/30'
+                : isDark ? 'bg-[#1e293b]/60 border-slate-700 hover:border-slate-600' : 'bg-slate-50 border-slate-200'
+            }`}
+          >
+            <span className="text-[10px] font-bold uppercase text-cyan-400 block">Personalizado</span>
+            <strong className="text-xs text-white block mt-0.5">Definir Taxa</strong>
+            <span className="text-[9px] text-slate-400 block mt-0.5">Outro marketplace</span>
+          </button>
+        </div>
+
+        {/* Inputs & Calculation Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 pt-1">
+          {/* Left: Interactive Fee Inputs (5 Cols) */}
+          <div className="lg:col-span-5 p-4 rounded-xl bg-[#1e293b]/60 border border-slate-700 space-y-3 text-xs">
+            <h3 className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+              <Sliders className="w-3.5 h-3.5 text-amber-400" />
+              <span>Ajustar Parâmetros do Marketplace</span>
+            </h3>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-400 mb-1">
+                  % Comissão do Canal
+                </label>
+                <div className="relative">
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0"
+                    max="99"
+                    value={marketplaceFeePercent}
+                    onChange={(e) => setMarketplaceFeePercent(e.target.value === '' ? '' : parseFloat(e.target.value) || 0)}
+                    className={`w-full px-3 py-2 font-mono font-bold rounded-xl border pr-7 ${isDark ? 'bg-[#0f172a] border-slate-700 text-white' : 'bg-white border-slate-200'}`}
+                  />
+                  <span className="absolute right-2.5 top-2 text-slate-500 font-bold">%</span>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-400 mb-1">
+                  Taxa Fixa por Item
+                </label>
+                <div className="relative">
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0"
+                    value={marketplaceFixedFee}
+                    onChange={(e) => setMarketplaceFixedFee(e.target.value === '' ? '' : parseFloat(e.target.value) || 0)}
+                    className={`w-full px-3 py-2 font-mono font-bold rounded-xl border pl-8 ${isDark ? 'bg-[#0f172a] border-slate-700 text-white' : 'bg-white border-slate-200'}`}
+                  />
+                  <span className="absolute left-2.5 top-2 text-slate-500 font-bold text-[10px]">R$</span>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div className="flex justify-between items-center mb-1">
+                <label className="block text-[11px] font-bold text-slate-400">
+                  Preço a Anunciar no Marketplace
+                </label>
+                {marketplaceCustomPrice !== '' && (
+                  <button
+                    type="button"
+                    onClick={() => setMarketplaceCustomPrice('')}
+                    className="text-[10px] text-amber-400 hover:underline cursor-pointer"
+                  >
+                    Usar Preço Sugerido
+                  </button>
+                )}
+              </div>
+              <div className="relative">
+                <input
+                  type="number"
+                  step="1"
+                  min="0"
+                  placeholder={suggestedMarketplacePrice > 0 ? `Sugerido: R$ ${suggestedMarketplacePrice.toFixed(2)}` : 'R$ 0,00'}
+                  value={marketplaceCustomPrice}
+                  onChange={(e) => setMarketplaceCustomPrice(e.target.value === '' ? '' : parseFloat(e.target.value) || 0)}
+                  className={`w-full px-3 py-2 font-mono font-bold rounded-xl border pl-8 ${isDark ? 'bg-[#0f172a] border-slate-700 text-amber-400 text-sm' : 'bg-white border-slate-200 text-amber-700'}`}
+                />
+                <span className="absolute left-2.5 top-2.5 text-slate-500 font-bold text-[10px]">R$</span>
+              </div>
+              <p className="text-[10px] text-slate-400 mt-1">
+                💡 Preço sugerido para repassar 100% da taxa e manter o mesmo lucro: <strong className="text-emerald-400 font-mono">{formatBRL(suggestedMarketplacePrice)}</strong>
+              </p>
+            </div>
+          </div>
+
+          {/* Right: Live Diagnostics Breakdown Cards (7 Cols) */}
+          <div className="lg:col-span-7 space-y-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {/* Preço de Anúncio */}
+              <div className={`p-3 rounded-xl border ${isDark ? 'bg-[#1e293b]/60 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                <span className="text-[10px] font-bold uppercase text-slate-400 block">Preço de Anúncio</span>
+                <strong className="text-base font-mono font-bold text-white block mt-1">
+                  {formatBRL(activeListingPrice)}
+                </strong>
+                <span className="text-[9px] text-slate-400">Cliente paga</span>
+              </div>
+
+              {/* Taxa do Marketplace */}
+              <div className={`p-3 rounded-xl border ${isDark ? 'bg-rose-950/20 border-rose-500/30' : 'bg-rose-50 border-rose-200'}`}>
+                <span className="text-[10px] font-bold uppercase text-rose-400 block">Taxa Retida</span>
+                <strong className="text-base font-mono font-bold text-rose-400 block mt-1">
+                  - {formatBRL(totalMarketplaceCut)}
+                </strong>
+                <span className="text-[9px] text-slate-400">{numMktPercent}% + R$ {numMktFixed.toFixed(2)}</span>
+              </div>
+
+              {/* Repasse Líquido no Banco */}
+              <div className={`p-3 rounded-xl border ${isDark ? 'bg-cyan-950/20 border-cyan-500/30' : 'bg-cyan-50 border-cyan-200'}`}>
+                <span className="text-[10px] font-bold uppercase text-cyan-400 block">Cai na Conta</span>
+                <strong className="text-base font-mono font-bold text-cyan-400 block mt-1">
+                  {formatBRL(netPayout)}
+                </strong>
+                <span className="text-[9px] text-slate-400">Repasse líquido</span>
+              </div>
+
+              {/* Lucro Líquido Real no Bolso */}
+              <div className={`p-3 rounded-xl border ${isDark ? 'bg-emerald-950/30 border-emerald-500/40' : 'bg-emerald-50 border-emerald-200'}`}>
+                <span className="text-[10px] font-bold uppercase text-emerald-400 block">Lucro Real</span>
+                <strong className="text-base font-mono font-bold text-emerald-400 block mt-1">
+                  +{formatBRL(netMarketplaceProfit)}
+                </strong>
+                <span className="text-[9px] font-mono text-emerald-400 font-bold">{netMarketplaceMargin}% margem</span>
+              </div>
+            </div>
+
+            {/* Diagnostic Summary Message */}
+            <div className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-700 text-xs text-slate-200 flex items-center gap-3">
+              <Tag className="w-4 h-4 text-amber-400 flex-shrink-0" />
+              <div className="text-[11px] leading-relaxed">
+                Vendendo a <strong className="text-white">{formatBRL(activeListingPrice)}</strong>, o marketplace retém <strong className="text-rose-400">{formatBRL(totalMarketplaceCut)}</strong>. Você recebe <strong className="text-cyan-400">{formatBRL(netPayout)}</strong>, paga <strong className="text-slate-300">{formatBRL(unitCost)}</strong> do custo de impressão e lucra <strong className="text-emerald-400">{formatBRL(netMarketplaceProfit)} limpo</strong> no bolso ({netMarketplaceMargin}%).
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Multi-Channel Comparison Table */}
+        <div className="pt-2">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5 flex items-center gap-1.5">
+            <TrendingUp className="w-3.5 h-3.5 text-cyan-400" />
+            <span>Comparativo de Lucro Entre Todos os Canais de Venda:</span>
+          </h3>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className={`border-b ${isDark ? 'border-slate-800 text-slate-400 font-bold' : 'border-slate-200 text-slate-600 font-bold'}`}>
+                <tr>
+                  <th className="py-2.5 px-3">CANAL DE VENDA</th>
+                  <th className="py-2.5 px-3">TAXA COBRADA</th>
+                  <th className="py-2.5 px-3 text-right">PREÇO SUGERIDO</th>
+                  <th className="py-2.5 px-3 text-right">TAXA RETIDA</th>
+                  <th className="py-2.5 px-3 text-right">REPASSE NA CONTA</th>
+                  <th className="py-2.5 px-3 text-right">SEU LUCRO REAL</th>
+                  <th className="py-2.5 px-3 text-center">MARGEM</th>
+                </tr>
+              </thead>
+              <tbody className={`divide-y ${isDark ? 'divide-slate-800/60' : 'divide-slate-200'}`}>
+                {/* Venda Direta */}
+                <tr className={isDark ? 'hover:bg-[#1e293b]/40' : 'hover:bg-slate-50'}>
+                  <td className="py-2.5 px-3 font-semibold text-emerald-400 flex items-center gap-1.5">
+                    <span>🟢</span>
+                    <span>Venda Direta / Pix (WhatsApp)</span>
+                  </td>
+                  <td className="py-2.5 px-3 text-slate-400">0% (Sem taxas)</td>
+                  <td className="py-2.5 px-3 text-right font-mono font-bold text-white">{formatBRL(directData.listing)}</td>
+                  <td className="py-2.5 px-3 text-right font-mono text-emerald-400">R$ 0,00</td>
+                  <td className="py-2.5 px-3 text-right font-mono text-cyan-400">{formatBRL(directData.payout)}</td>
+                  <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-400">+{formatBRL(directData.profit)}</td>
+                  <td className="py-2.5 px-3 text-center font-mono font-bold text-emerald-400">{directData.margin}%</td>
+                </tr>
+
+                {/* Shopee */}
+                <tr className={isDark ? 'hover:bg-[#1e293b]/40' : 'hover:bg-slate-50'}>
+                  <td className="py-2.5 px-3 font-semibold text-orange-400 flex items-center gap-1.5">
+                    <span>🟠</span>
+                    <span>Shopee Brasil</span>
+                  </td>
+                  <td className="py-2.5 px-3 text-slate-400">14% + R$ 4,00</td>
+                  <td className="py-2.5 px-3 text-right font-mono font-bold text-white">{formatBRL(shopeeData.listing)}</td>
+                  <td className="py-2.5 px-3 text-right font-mono text-rose-400">- {formatBRL(shopeeData.cut)}</td>
+                  <td className="py-2.5 px-3 text-right font-mono text-cyan-400">{formatBRL(shopeeData.payout)}</td>
+                  <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-400">+{formatBRL(shopeeData.profit)}</td>
+                  <td className="py-2.5 px-3 text-center font-mono font-bold text-amber-400">{shopeeData.margin}%</td>
+                </tr>
+
+                {/* Mercado Livre */}
+                <tr className={isDark ? 'hover:bg-[#1e293b]/40' : 'hover:bg-slate-50'}>
+                  <td className="py-2.5 px-3 font-semibold text-yellow-400 flex items-center gap-1.5">
+                    <span>🟡</span>
+                    <span>Mercado Livre (Premium)</span>
+                  </td>
+                  <td className="py-2.5 px-3 text-slate-400">17% + R$ 6,50</td>
+                  <td className="py-2.5 px-3 text-right font-mono font-bold text-white">{formatBRL(mlData.listing)}</td>
+                  <td className="py-2.5 px-3 text-right font-mono text-rose-400">- {formatBRL(mlData.cut)}</td>
+                  <td className="py-2.5 px-3 text-right font-mono text-cyan-400">{formatBRL(mlData.payout)}</td>
+                  <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-400">+{formatBRL(mlData.profit)}</td>
+                  <td className="py-2.5 px-3 text-center font-mono font-bold text-yellow-400">{mlData.margin}%</td>
+                </tr>
+
+                {/* TikTok Shop */}
+                <tr className={isDark ? 'hover:bg-[#1e293b]/40' : 'hover:bg-slate-50'}>
+                  <td className="py-2.5 px-3 font-semibold text-purple-400 flex items-center gap-1.5">
+                    <span>🎵</span>
+                    <span>TikTok Shop</span>
+                  </td>
+                  <td className="py-2.5 px-3 text-slate-400">10% comissão</td>
+                  <td className="py-2.5 px-3 text-right font-mono font-bold text-white">{formatBRL(tiktokData.listing)}</td>
+                  <td className="py-2.5 px-3 text-right font-mono text-rose-400">- {formatBRL(tiktokData.cut)}</td>
+                  <td className="py-2.5 px-3 text-right font-mono text-cyan-400">{formatBRL(tiktokData.payout)}</td>
+                  <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-400">+{formatBRL(tiktokData.profit)}</td>
+                  <td className="py-2.5 px-3 text-center font-mono font-bold text-purple-400">{tiktokData.margin}%</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </div>

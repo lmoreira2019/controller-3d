@@ -34,60 +34,71 @@ export const DowntimeMaintenanceView: React.FC<DowntimeMaintenanceViewProps> = (
     setTimeout(() => setToastMsg(null), 3000);
   };
 
-  // Maintenance Tasks Checklist
+  // Maintenance Tasks Checklist (Zero Horas Inicial)
   const [maintenanceList, setMaintenanceList] = useState([
     {
       id: 'm1',
       name: 'Troca e Calibração do Bico (Nozzle 0.4mm)',
       component: 'Hotend / Bico',
       intervalHours: 300,
-      currentHours: 278,
-      daysRemaining: 2,
-      percentage: 88,
-      status: 'urgent',
-      lastDone: '24/09/2023',
+      currentHours: 0,
+      daysRemaining: 38,
+      percentage: 0,
+      status: 'ok',
+      lastDone: 'Em dia',
     },
     {
       id: 'm2',
       name: 'Lubrificação das Guias Lineares e Fusos',
       component: 'Eixos X, Y e Z',
       intervalHours: 200,
-      currentHours: 140,
-      daysRemaining: 12,
-      percentage: 60,
-      status: 'warning',
-      lastDone: '10/10/2023',
+      currentHours: 0,
+      daysRemaining: 25,
+      percentage: 0,
+      status: 'ok',
+      lastDone: 'Em dia',
     },
     {
       id: 'm3',
       name: 'Limpeza dos Roletes de Tração do Extrusor',
       component: 'Extrusor Direct Drive',
       intervalHours: 150,
-      currentHours: 45,
-      daysRemaining: 25,
-      percentage: 30,
+      currentHours: 0,
+      daysRemaining: 19,
+      percentage: 0,
       status: 'ok',
-      lastDone: '18/10/2023',
+      lastDone: 'Em dia',
     },
     {
       id: 'm4',
       name: 'Inspeção e Tensão das Correias Dentadas',
-      component: 'Correias Bambu Lab',
+      component: 'Correias FDM',
       intervalHours: 500,
-      currentHours: 120,
-      daysRemaining: 45,
-      percentage: 24,
+      currentHours: 0,
+      daysRemaining: 62,
+      percentage: 0,
       status: 'ok',
-      lastDone: '01/10/2023',
+      lastDone: 'Em dia',
     }
   ]);
 
-  // Downtime Logs
-  const [downtimeLogs, setDowntimeLogs] = useState([
-    { id: 'd1', date: 'Hoje, 07:15', printer: 'Bambu Lab A1 Mini', duration: '1h 20m', reason: 'Aguardando novo arquivo STL fatiado', cost: 'R$ 16,00' },
-    { id: 'd2', date: 'Ontem, 14:00', printer: 'Bambu Lab A1 Mini', duration: '2h 10m', reason: 'Troca de filamento no AMS Lite & Limpeza de Mesa', cost: 'R$ 26,00' },
-    { id: 'd3', date: '21/10/2023', printer: 'Bambu Lab A1 Mini', duration: '1h 00m', reason: 'Pausa programada entre turnos', cost: 'R$ 12,00' },
-  ]);
+  // Downtime Logs (Limpo por Padrão)
+  const [downtimeLogs, setDowntimeLogs] = useState<Array<{
+    id: string;
+    date: string;
+    printer: string;
+    duration: string;
+    reason: string;
+    cost: string;
+  }>>([]);
+
+  const handleLoadDemoDowntime = () => {
+    setDowntimeLogs([
+      { id: 'd1', date: 'Hoje, 09:15', printer: printer.name || 'Impressora Principal', duration: '45 min', reason: 'Troca de carretel de filamento & limpeza do bico', cost: 'R$ 9,00' },
+      { id: 'd2', date: 'Ontem, 16:30', printer: printer.name || 'Impressora Principal', duration: '1h 20m', reason: 'Aguardando fatiamento de novo lote STL', cost: 'R$ 16,00' },
+    ]);
+    showToast('Exemplo de paradas carregado!');
+  };
 
   const handleCompleteMaintenance = (id: string) => {
     setMaintenanceList(prev => prev.map(m => {
@@ -110,10 +121,10 @@ export const DowntimeMaintenanceView: React.FC<DowntimeMaintenanceViewProps> = (
     const newLog = {
       id: `d-${Date.now()}`,
       date: 'Agora mesmo',
-      printer: printer.name,
-      duration: '45 min',
-      reason: 'Pausa para retirada de peça e aplicação de adesivo na mesa',
-      cost: 'R$ 9,00'
+      printer: printer.name || 'Impressora Principal',
+      duration: '30 min',
+      reason: 'Pausa operacional / troca de filamento',
+      cost: 'R$ 6,00'
     };
     setDowntimeLogs([newLog, ...downtimeLogs]);
     showToast('Registro de ociosidade adicionado!');
@@ -270,30 +281,60 @@ export const DowntimeMaintenanceView: React.FC<DowntimeMaintenanceViewProps> = (
           </div>
 
           <div className="space-y-2.5">
-            {downtimeLogs.map((log) => (
-              <div
-                key={log.id}
-                className={`p-3 rounded-xl border flex items-center justify-between ${
-                  isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-slate-50 border-slate-200'
-                }`}
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-mono text-slate-400">{log.date}</span>
-                    <span className="text-[10px] font-bold text-amber-400 bg-amber-500/15 px-1.5 py-0.2 rounded font-mono">
-                      {log.duration}
-                    </span>
-                  </div>
-                  <h4 className="text-xs font-semibold text-slate-200 mt-1">{log.reason}</h4>
-                  <span className="text-[10px] text-slate-500">{log.printer}</span>
+            {downtimeLogs.length === 0 ? (
+              <div className="py-8 px-4 text-center flex flex-col items-center justify-center">
+                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center mb-2 ${
+                  isDark ? 'bg-slate-800/80 text-slate-500' : 'bg-slate-100 text-slate-400'
+                }`}>
+                  <Clock className="w-6 h-6" />
                 </div>
-
-                <div className="text-right">
-                  <span className="text-xs font-bold text-rose-400 font-mono block">-{log.cost}</span>
-                  <span className="text-[9px] text-slate-500">Custo fixo</span>
+                <h4 className="text-xs font-bold text-slate-300 mb-1">Nenhuma parada registrada</h4>
+                <p className="text-[11px] text-slate-500 max-w-xs mb-3">
+                  Registre pausas para troca de filamento ou limpeza de mesa para apurar o custo de máquina ociosa.
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleAddNewDowntimeLog}
+                    className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    + Registrar Parada
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleLoadDemoDowntime}
+                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 text-xs font-semibold border border-slate-700 transition-colors cursor-pointer"
+                  >
+                    ✨ Ver Exemplo
+                  </button>
                 </div>
               </div>
-            ))}
+            ) : (
+              downtimeLogs.map((log) => (
+                <div
+                  key={log.id}
+                  className={`p-3 rounded-xl border flex items-center justify-between ${
+                    isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-slate-50 border-slate-200'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-mono text-slate-400">{log.date}</span>
+                      <span className="text-[10px] font-bold text-amber-400 bg-amber-500/15 px-1.5 py-0.2 rounded font-mono">
+                        {log.duration}
+                      </span>
+                    </div>
+                    <h4 className="text-xs font-semibold text-slate-200 mt-1">{log.reason}</h4>
+                    <span className="text-[10px] text-slate-500">{log.printer}</span>
+                  </div>
+
+                  <div className="text-right">
+                    <span className="text-xs font-bold text-rose-400 font-mono block">-{log.cost}</span>
+                    <span className="text-[9px] text-slate-500">Custo fixo</span>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
       </div>
