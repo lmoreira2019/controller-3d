@@ -50,6 +50,7 @@ export const CapacitySimulatorView: React.FC<CapacitySimulatorViewProps> = ({ is
   // Product Specs to simulate (Limpo por Padrão)
   const [productName, setProductName] = useState('');
   const [printTimeHours, setPrintTimeHours] = useState<number | string>('');
+  const [printTimeMinutes, setPrintTimeMinutes] = useState<number | string>('');
   const [weightGrams, setWeightGrams] = useState<number | string>('');
   const [filamentPriceKg, setFilamentPriceKg] = useState<number | string>(90.00); // R$ 90/kg
   const [energyCostHour, setEnergyCostHour] = useState<number | string>(0.11); // R$ 0,11/hora (120W)
@@ -62,7 +63,11 @@ export const CapacitySimulatorView: React.FC<CapacitySimulatorViewProps> = ({ is
     const prod = registeredProducts.find(p => p.id === productId);
     if (prod) {
       setProductName(prod.name);
-      setPrintTimeHours(prod.timeHours || '');
+      const totalH = prod.timeHours || 0;
+      const h = Math.floor(totalH);
+      const m = Math.round((totalH - h) * 60);
+      setPrintTimeHours(h > 0 || m === 0 ? h : '');
+      setPrintTimeMinutes(m > 0 ? m : '');
       setWeightGrams(prod.weightGrams || '');
       setSalePriceUnit(prod.priceB2C || prod.priceB2B || '');
       setPackagingCost(prod.accessoryCost || 0);
@@ -79,28 +84,28 @@ export const CapacitySimulatorView: React.FC<CapacitySimulatorViewProps> = ({ is
       packaging: 2.00,
     },
     {
-      name: 'Vaso Espiral (1.5 Horas)',
+      name: 'Vaso Espiral (1h 30m)',
       time: 1.5,
       weight: 40,
       salePrice: 27.30,
       packaging: 1.50,
     },
     {
-      name: 'Sagrada Família 70% (4.5 Horas)',
+      name: 'Sagrada Família (4h 30m)',
       time: 4.5,
       weight: 88,
       salePrice: 70.00,
       packaging: 2.00,
     },
     {
-      name: 'Chaveiro Rápido (30 Minutos)',
+      name: 'Chaveiro Rápido (30m)',
       time: 0.5,
       weight: 12,
       salePrice: 15.00,
       packaging: 0.80,
     },
     {
-      name: 'Suporte Notebook (3.2 Horas)',
+      name: 'Suporte Notebook (3h 12m)',
       time: 3.2,
       weight: 110,
       salePrice: 58.00,
@@ -110,7 +115,10 @@ export const CapacitySimulatorView: React.FC<CapacitySimulatorViewProps> = ({ is
 
   const handleSelectPreset = (p: typeof presetModels[0]) => {
     setProductName(p.name);
-    setPrintTimeHours(p.time);
+    const h = Math.floor(p.time);
+    const m = Math.round((p.time - h) * 60);
+    setPrintTimeHours(h > 0 || m === 0 ? h : '');
+    setPrintTimeMinutes(m > 0 ? m : '');
     setWeightGrams(p.weight);
     setSalePriceUnit(p.salePrice);
     setPackagingCost(p.packaging);
@@ -119,13 +127,17 @@ export const CapacitySimulatorView: React.FC<CapacitySimulatorViewProps> = ({ is
   const handleClearSimulator = () => {
     setProductName('');
     setPrintTimeHours('');
+    setPrintTimeMinutes('');
     setWeightGrams('');
     setSalePriceUnit('');
     setPackagingCost(0);
+    setSelectedCatalogId('');
   };
 
-  const numPrintTime = typeof printTimeHours === 'number' ? printTimeHours : parseFloat(printTimeHours) || 0;
-  const numWeight = typeof weightGrams === 'number' ? weightGrams : parseFloat(weightGrams) || 0;
+  const numHours = typeof printTimeHours === 'number' ? printTimeHours : parseFloat(String(printTimeHours).replace(',', '.')) || 0;
+  const numMinutes = typeof printTimeMinutes === 'number' ? printTimeMinutes : parseFloat(String(printTimeMinutes).replace(',', '.')) || 0;
+  const numPrintTime = numHours + (numMinutes / 60);
+  const numWeight = typeof weightGrams === 'number' ? weightGrams : parseFloat(String(weightGrams).replace(',', '.')) || 0;
   const numFilamentKg = typeof filamentPriceKg === 'number' ? filamentPriceKg : parseFloat(filamentPriceKg) || 90;
   const numEnergyHour = typeof energyCostHour === 'number' ? energyCostHour : parseFloat(energyCostHour) || 0.11;
   const numPackaging = typeof packagingCost === 'number' ? packagingCost : parseFloat(packagingCost) || 0;
@@ -330,34 +342,68 @@ export const CapacitySimulatorView: React.FC<CapacitySimulatorViewProps> = ({ is
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                  ⏱️ Tempo por Peça (Horas)
+            {/* Peso por Peça (Gramas - Aceita Decimais Ex: 12.5g) */}
+            <div>
+              <div className="flex justify-between items-center mb-1">
+                <label className="block text-[11px] font-bold text-slate-400">
+                  ⚖️ Peso por Peça (Gramas)
                 </label>
+                <span className="text-[10px] text-cyan-400 font-mono">Aceita decimais (ex: 12.5g)</span>
+              </div>
+              <div className="relative">
                 <input
                   type="number"
-                  step="0.5"
+                  step="0.01"
                   min="0"
-                  placeholder="0.0h"
-                  value={printTimeHours}
-                  onChange={(e) => setPrintTimeHours(e.target.value === '' ? '' : parseFloat(e.target.value) || 0)}
-                  className={`w-full px-3 py-2 font-mono font-bold rounded-xl border ${isDark ? 'bg-[#1e293b] border-slate-700 text-amber-400' : 'bg-slate-50 border-slate-200 text-amber-700'}`}
+                  placeholder="0.00"
+                  value={weightGrams}
+                  onChange={(e) => setWeightGrams(e.target.value)}
+                  className={`w-full px-3 py-2 font-mono font-bold rounded-xl border text-sm ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
                 />
+                <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold font-mono">g</span>
+              </div>
+            </div>
+
+            {/* Tempo de Impressão por Peça (Horas + Minutos como no Fatiador) */}
+            <div>
+              <div className="flex justify-between items-center mb-1">
+                <label className="block text-[11px] font-bold text-slate-400">
+                  ⏱️ Tempo por Peça (Fatiador)
+                </label>
+                <span className="text-[10px] text-amber-400 font-mono font-bold">
+                  {numHours > 0 || numMinutes > 0 ? (
+                    `${numHours}h ${numMinutes}min (${numPrintTime.toFixed(2).replace('.', ',')}h de máquina)`
+                  ) : (
+                    'Ex: 1h 30min'
+                  )}
+                </span>
               </div>
 
-              <div>
-                <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                  ⚖️ Peso por Peça (g)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  placeholder="0g"
-                  value={weightGrams}
-                  onChange={(e) => setWeightGrams(e.target.value === '' ? '' : parseInt(e.target.value) || 0)}
-                  className={`w-full px-3 py-2 font-mono font-bold rounded-xl border ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
-                />
+              <div className="grid grid-cols-2 gap-2">
+                <div className="relative">
+                  <input
+                    type="number"
+                    min="0"
+                    placeholder="0"
+                    value={printTimeHours}
+                    onChange={(e) => setPrintTimeHours(e.target.value)}
+                    className={`w-full px-3 py-2 font-mono font-bold rounded-xl border text-sm ${isDark ? 'bg-[#1e293b] border-slate-700 text-amber-400' : 'bg-slate-50 border-slate-200 text-amber-700'}`}
+                  />
+                  <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold font-mono">horas</span>
+                </div>
+
+                <div className="relative">
+                  <input
+                    type="number"
+                    min="0"
+                    max="59"
+                    placeholder="0"
+                    value={printTimeMinutes}
+                    onChange={(e) => setPrintTimeMinutes(e.target.value)}
+                    className={`w-full px-3 py-2 font-mono font-bold rounded-xl border text-sm ${isDark ? 'bg-[#1e293b] border-slate-700 text-amber-400' : 'bg-slate-50 border-slate-200 text-amber-700'}`}
+                  />
+                  <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold font-mono">minutos</span>
+                </div>
               </div>
             </div>
 

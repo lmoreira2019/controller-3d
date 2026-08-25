@@ -62,6 +62,7 @@ export const PricingCalculatorView: React.FC<PricingCalculatorViewProps> = ({
   const [filamentPriceKg, setFilamentPriceKg] = useState<number | string>(90.00); // R$ 90,00 por kg (R$ 0,09/g)
   const [printWeightGrams, setPrintWeightGrams] = useState<number | string>('');
   const [printTimeHours, setPrintTimeHours] = useState<number | string>('');
+  const [printTimeMinutes, setPrintTimeMinutes] = useState<number | string>('');
   const [energyCostKwh, setEnergyCostKwh] = useState<number | string>(0.95); // R$ 0,95 por kWh
   const [printerPowerWatts, setPrinterPowerWatts] = useState<number | string>(120); // 120W FDM Maker
   const [failureRatePercentage, setFailureRatePercentage] = useState<number | string>(5); // 5%
@@ -85,7 +86,11 @@ export const PricingCalculatorView: React.FC<PricingCalculatorViewProps> = ({
     if (prod) {
       setItemName(prod.name);
       setPrintWeightGrams(prod.weightGrams || '');
-      setPrintTimeHours(prod.timeHours || '');
+      const totalH = prod.timeHours || 0;
+      const h = Math.floor(totalH);
+      const m = Math.round((totalH - h) * 60);
+      setPrintTimeHours(h > 0 || m === 0 ? h : '');
+      setPrintTimeMinutes(m > 0 ? m : '');
       setFilamentType(prod.filamentType || 'PLA');
       setPackagingCost(prod.accessoryCost || 0);
       triggerToast(`Peça "${prod.name}" carregada do Catálogo!`);
@@ -121,8 +126,11 @@ export const PricingCalculatorView: React.FC<PricingCalculatorViewProps> = ({
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  const numWeight = typeof printWeightGrams === 'number' ? printWeightGrams : parseFloat(printWeightGrams) || 0;
-  const numTime = typeof printTimeHours === 'number' ? printTimeHours : parseFloat(printTimeHours) || 0;
+  const numWeight = typeof printWeightGrams === 'number' ? printWeightGrams : parseFloat(String(printWeightGrams).replace(',', '.')) || 0;
+  const numHours = typeof printTimeHours === 'number' ? printTimeHours : parseFloat(String(printTimeHours).replace(',', '.')) || 0;
+  const numMinutes = typeof printTimeMinutes === 'number' ? printTimeMinutes : parseFloat(String(printTimeMinutes).replace(',', '.')) || 0;
+  const numTime = numHours + (numMinutes / 60);
+
   const numFilamentKg = typeof filamentPriceKg === 'number' ? filamentPriceKg : parseFloat(filamentPriceKg) || 90;
   const numEnergy = typeof energyCostKwh === 'number' ? energyCostKwh : parseFloat(energyCostKwh) || 0.95;
   const numWatts = typeof printerPowerWatts === 'number' ? printerPowerWatts : parseFloat(printerPowerWatts) || 120;
@@ -153,19 +161,24 @@ export const PricingCalculatorView: React.FC<PricingCalculatorViewProps> = ({
 
   const handleLoadSample = () => {
     setItemName('Vaso Espiral Decorativo');
-    setPrintWeightGrams(45);
-    setPrintTimeHours(1.8);
+    setPrintWeightGrams(42.5);
+    setPrintTimeHours(1);
+    setPrintTimeMinutes(45);
     setPackagingCost(1.50);
     setQuantity(1);
-    triggerToast('Exemplo de precificação carregado!');
+    triggerToast('Exemplo com 42,5g e 1h 45min carregado!');
   };
 
   const handleClear = () => {
     setItemName('');
     setPrintWeightGrams('');
     setPrintTimeHours('');
+    setPrintTimeMinutes('');
     setPackagingCost(0);
     setQuantity(1);
+    setSelectedProductId('');
+    setSelectedFilamentId('');
+    setSelectedPackagingId('');
     triggerToast('Campos limpos!');
   };
 
@@ -438,30 +451,68 @@ export const PricingCalculatorView: React.FC<PricingCalculatorViewProps> = ({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-400 mb-1">Peso da Peça (Gramas)</label>
+            {/* Peso da Peça (Gramas - Aceita Decimais Ex: 12.5g) */}
+            <div>
+              <div className="flex justify-between items-center mb-1">
+                <label className="block text-[11px] font-bold text-slate-400">
+                  ⚖️ Peso da Peça (Gramas)
+                </label>
+                <span className="text-[10px] text-cyan-400 font-mono">Aceita decimais (ex: 12.5g)</span>
+              </div>
+              <div className="relative">
                 <input
                   type="number"
+                  step="0.01"
                   min="0"
-                  placeholder="0g"
+                  placeholder="0.00"
                   value={printWeightGrams}
-                  onChange={(e) => setPrintWeightGrams(e.target.value === '' ? '' : parseFloat(e.target.value) || 0)}
-                  className={`w-full px-3 py-2 font-mono font-bold rounded-xl border ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
+                  onChange={(e) => setPrintWeightGrams(e.target.value)}
+                  className={`w-full px-3 py-2 font-mono font-bold rounded-xl border text-sm ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
                 />
+                <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold font-mono">g</span>
+              </div>
+            </div>
+
+            {/* Tempo de Impressão (Horas + Minutos como no Fatiador Bambu/Cura/Orca) */}
+            <div>
+              <div className="flex justify-between items-center mb-1">
+                <label className="block text-[11px] font-bold text-slate-400">
+                  ⏱️ Tempo de Impressão (Fatiador)
+                </label>
+                <span className="text-[10px] text-amber-400 font-mono font-bold">
+                  {numHours > 0 || numMinutes > 0 ? (
+                    `${numHours}h ${numMinutes}min (${numTime.toFixed(2).replace('.', ',')}h de máquina)`
+                  ) : (
+                    'Ex: 1h 45min'
+                  )}
+                </span>
               </div>
 
-              <div>
-                <label className="block text-[11px] font-bold text-slate-400 mb-1">Tempo de Impressão (Horas)</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  placeholder="0.0h"
-                  value={printTimeHours}
-                  onChange={(e) => setPrintTimeHours(e.target.value === '' ? '' : parseFloat(e.target.value) || 0)}
-                  className={`w-full px-3 py-2 font-mono font-bold rounded-xl border ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
-                />
+              <div className="grid grid-cols-2 gap-2">
+                <div className="relative">
+                  <input
+                    type="number"
+                    min="0"
+                    placeholder="0"
+                    value={printTimeHours}
+                    onChange={(e) => setPrintTimeHours(e.target.value)}
+                    className={`w-full px-3 py-2 font-mono font-bold rounded-xl border text-sm ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
+                  />
+                  <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold font-mono">horas</span>
+                </div>
+
+                <div className="relative">
+                  <input
+                    type="number"
+                    min="0"
+                    max="59"
+                    placeholder="0"
+                    value={printTimeMinutes}
+                    onChange={(e) => setPrintTimeMinutes(e.target.value)}
+                    className={`w-full px-3 py-2 font-mono font-bold rounded-xl border text-sm ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
+                  />
+                  <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold font-mono">minutos</span>
+                </div>
               </div>
             </div>
 
