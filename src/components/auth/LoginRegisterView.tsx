@@ -31,20 +31,29 @@ interface LoginRegisterViewProps {
   currentUser: UserProfile;
 }
 
-const translateAuthError = (errMessage: string): string => {
-  const msg = errMessage.toLowerCase();
+const translateAuthError = (err: any): string => {
+  const errString = typeof err === 'string' 
+    ? err 
+    : `${err?.code || ''} ${err?.message || ''} ${err?.error_description || ''}`;
+  const msg = errString.toLowerCase();
+
+  if (
+    msg.includes('email_not_confirmed') ||
+    msg.includes('email not confirmed') ||
+    msg.includes('unconfirmed')
+  ) {
+    return 'Seu e-mail ainda não foi confirmado! Verifique sua caixa de entrada/spam para ativar a conta pelo link do Supabase, ou desative "Confirm email" no painel do Supabase para login direto.';
+  }
+
   if (
     msg.includes('invalid login credentials') || 
     msg.includes('invalid_grant') || 
     msg.includes('invalid credentials')
   ) {
-    return 'E-mail ou senha incorretos. Verifique os dados digitados ou crie uma nova conta.';
+    return 'E-mail ou senha incorretos. Clique no ícone do olho 👁️ para conferir a senha digitada.';
   }
   if (msg.includes('user not found')) {
     return 'Esta conta não foi encontrada. Crie sua conta na aba "Novo Cadastro / Iniciar Loja".';
-  }
-  if (msg.includes('email not confirmed')) {
-    return 'E-mail ainda não confirmado. Verifique sua caixa de entrada para confirmar o acesso.';
   }
   if (msg.includes('user already registered') || msg.includes('already exists') || msg.includes('unique constraint')) {
     return 'Este e-mail já está cadastrado. Clique na aba "Já Tenho Conta (Entrar)" para fazer login.';
@@ -58,7 +67,7 @@ const translateAuthError = (errMessage: string): string => {
   if (msg.includes('network') || msg.includes('failed to fetch')) {
     return 'Falha na conexão com a internet. Verifique sua rede.';
   }
-  return errMessage;
+  return typeof err === 'string' ? err : err?.message || 'Ocorreu um erro ao processar. Tente novamente.';
 };
 
 export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
@@ -205,7 +214,7 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
         });
 
         if (error) {
-          const friendlyMessage = translateAuthError(error.message);
+          const friendlyMessage = translateAuthError(error);
           showToast(friendlyMessage, 'error');
           setLoading(false);
           return;
@@ -288,6 +297,29 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
     }
   };
 
+  const handleResendConfirmation = async () => {
+    if (!loginEmail.trim()) {
+      showToast('Digite o seu e-mail no campo acima para reenviar a confirmação.', 'warning');
+      return;
+    }
+    setLoading(true);
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: loginEmail.trim(),
+      });
+      if (error) {
+        showToast(translateAuthError(error), 'error');
+      } else {
+        showToast('Link de ativação reenviado para o seu e-mail! Verifique sua caixa de entrada e spam.', 'success');
+      }
+    } catch (e) {
+      showToast('Erro ao reenviar confirmação.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleOnboardingComplete = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!userName.trim() || !userEmail.trim() || !storeName.trim()) {
@@ -340,7 +372,7 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
         });
 
         if (error) {
-          const friendlyMessage = translateAuthError(error.message);
+          const friendlyMessage = translateAuthError(error);
           showToast(friendlyMessage, 'error');
           setLoading(false);
           return;
@@ -728,6 +760,14 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
                   />
                   <span>Lembrar meus dados</span>
                 </label>
+
+                <button
+                  type="button"
+                  onClick={handleResendConfirmation}
+                  className="text-[11px] text-amber-500/80 hover:text-amber-400 underline underline-offset-2 cursor-pointer"
+                >
+                  Reenviar e-mail de ativação
+                </button>
               </div>
             </div>
 
