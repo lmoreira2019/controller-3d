@@ -32,6 +32,7 @@ import { StorageService } from '../../services/storageService';
 import { DbService } from '../../services/dbService';
 import { getSupabaseConfigStatus } from '../../lib/supabase';
 import { DemoUpgradeModal } from '../common/DemoUpgradeModal';
+import { maskPhone, maskDocument } from '../../utils/formatters';
 
 interface ProfileSettingsViewProps {
   user: UserProfile;
@@ -359,6 +360,7 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
                 <input
                   type="text"
                   required
+                  maxLength={80}
                   value={storeName}
                   onChange={(e) => setStoreName(e.target.value)}
                   placeholder="Ex: Minha Loja 3D"
@@ -370,6 +372,7 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
                 <label className="block text-[11px] font-bold text-slate-400 mb-1">Slogan / Especialidade</label>
                 <input
                   type="text"
+                  maxLength={120}
                   value={storeSlogan}
                   onChange={(e) => setStoreSlogan(e.target.value)}
                   placeholder="Ex: Peças Técnicas, Decoração & Prototipagem Maker Ágil"
@@ -381,8 +384,9 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
                 <label className="block text-[11px] font-bold text-slate-400 mb-1">CNPJ / CPF do Emissor</label>
                 <input
                   type="text"
+                  maxLength={18}
                   value={storeDocument}
-                  onChange={(e) => setStoreDocument(e.target.value)}
+                  onChange={(e) => setStoreDocument(maskDocument(e.target.value))}
                   placeholder="Ex: 00.000.000/0001-00"
                   className={`w-full px-3 py-2 rounded-xl border ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
                 />
@@ -392,8 +396,9 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
                 <label className="block text-[11px] font-bold text-slate-400 mb-1">WhatsApp Comercial</label>
                 <input
                   type="text"
+                  maxLength={15}
                   value={storePhone}
-                  onChange={(e) => setStorePhone(e.target.value)}
+                  onChange={(e) => setStorePhone(maskPhone(e.target.value))}
                   placeholder="Ex: (11) 98765-4321"
                   className={`w-full px-3 py-2 rounded-xl border ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
                 />
@@ -403,6 +408,7 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
                 <label className="block text-[11px] font-bold text-slate-400 mb-1">E-mail Comercial</label>
                 <input
                   type="email"
+                  maxLength={100}
                   value={storeEmail}
                   onChange={(e) => setStoreEmail(e.target.value)}
                   placeholder="Ex: comercial@minhaloja.com.br"
@@ -414,6 +420,7 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
                 <label className="block text-[11px] font-bold text-slate-400 mb-1">Cidade / UF</label>
                 <input
                   type="text"
+                  maxLength={60}
                   value={storeCity}
                   onChange={(e) => setStoreCity(e.target.value)}
                   placeholder="Ex: São Paulo - SP"
@@ -425,6 +432,7 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
                 <label className="block text-[11px] font-bold text-slate-400 mb-1">Endereço de Retirada / Envio</label>
                 <input
                   type="text"
+                  maxLength={120}
                   value={storeAddress}
                   onChange={(e) => setStoreAddress(e.target.value)}
                   placeholder="Ex: Rua das Flores, 100"

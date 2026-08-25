@@ -260,7 +260,7 @@ export const App: React.FC = () => {
       </main>
 
       {/* Fixed Bottom Tab Bar for Mobile viewports */}
-      <div className="md:hidden fixed bottom-0 left-0 right-0 z-40">
+      <div className="md:hidden fixed bottom-0 left-0 right-0 z-40 no-print print:hidden">
         <BottomTabBar
           activeTab={activeTab}
           onSelectTab={(tab) => setActiveTab(tab)}

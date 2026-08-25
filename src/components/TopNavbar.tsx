@@ -58,7 +58,7 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
   ];
 
   return (
-    <header className={`w-full px-4 sm:px-6 py-2.5 border-b transition-colors duration-200 select-none sticky top-0 z-40 ${
+    <header className={`w-full px-4 sm:px-6 py-2.5 border-b transition-colors duration-200 select-none sticky top-0 z-40 no-print print:hidden ${
       isDark 
         ? 'bg-[#0f172a] border-slate-800 text-white' 
         : 'bg-white border-slate-200 text-slate-900 shadow-xs'

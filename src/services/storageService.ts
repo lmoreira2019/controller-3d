@@ -15,7 +15,7 @@ export interface UserAuthSession {
   email: string;
   name: string;
   licenseKey: string;
-  licenseType: 'Vitalícia Pro' | 'Anual Pro' | 'Mensal Pro' | 'Demonstração' | 'Anual Maker';
+  licenseType: 'Vitalícia Pro' | 'Anual Pro' | 'Mensal Pro' | 'Demonstração';
   licenseActivatedAt: string;
   licenseExpiresAt?: string;
   rememberMe: boolean;

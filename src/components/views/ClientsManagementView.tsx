@@ -300,11 +300,12 @@ export const ClientsManagementView: React.FC<ClientsManagementViewProps> = ({ is
             {/* NOME DO CLIENTE / LOJA */}
             <div>
               <label className="block text-[11px] font-bold tracking-wider uppercase text-slate-400 mb-1">
-                NOME DO CLIENTE / LOJA
+                NOME DO CLIENTE / LOJA *
               </label>
               <input
                 type="text"
                 required
+                maxLength={80}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Ex: Padaria Central / João"
@@ -321,6 +322,7 @@ export const ClientsManagementView: React.FC<ClientsManagementViewProps> = ({ is
               </label>
               <input
                 type="text"
+                maxLength={40}
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
                 placeholder="Ex: Alimentação / Pet / Tech"
@@ -337,6 +339,7 @@ export const ClientsManagementView: React.FC<ClientsManagementViewProps> = ({ is
               </label>
               <input
                 type="text"
+                maxLength={120}
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 placeholder="Ex: Rua das Flores, 142"
@@ -353,6 +356,7 @@ export const ClientsManagementView: React.FC<ClientsManagementViewProps> = ({ is
               </label>
               <input
                 type="text"
+                maxLength={60}
                 value={neighborhood}
                 onChange={(e) => setNeighborhood(e.target.value)}
                 placeholder="Ex: Centro"
@@ -371,6 +375,7 @@ export const ClientsManagementView: React.FC<ClientsManagementViewProps> = ({ is
               </label>
               <input
                 type="text"
+                maxLength={120}
                 value={storeLink}
                 onChange={(e) => setStoreLink(e.target.value)}
                 placeholder="https://instagram.com/perfil ou (11) 98765-4321"
@@ -424,6 +429,7 @@ export const ClientsManagementView: React.FC<ClientsManagementViewProps> = ({ is
               </label>
               <input
                 type="text"
+                maxLength={300}
                 value={contactNote}
                 onChange={(e) => setContactNote(e.target.value)}
                 placeholder="Ex: Apresentei catálogo de suportes..."
@@ -440,6 +446,7 @@ export const ClientsManagementView: React.FC<ClientsManagementViewProps> = ({ is
               </label>
               <input
                 type="text"
+                maxLength={400}
                 value={generalNotes}
                 onChange={(e) => setGeneralNotes(e.target.value)}
                 placeholder="Ex: Prefere pagar no Pix, só atende de manhã..."

@@ -22,6 +22,7 @@ import {
 import { UserProfile } from '../../types';
 import { UserAuthSession, StorageService } from '../../services/storageService';
 import { supabase, isSupabaseConfigured, getSupabaseConfigStatus } from '../../lib/supabase';
+import { maskPhone, maskDocument, isValidEmail } from '../../utils/formatters';
 
 interface LoginRegisterViewProps {
   onLoginSuccess: (user: UserProfile, session: UserAuthSession) => void;
@@ -86,6 +87,7 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
   const [storePhone, setStorePhone] = useState('');
   const [storeCity, setStoreCity] = useState('');
   const [defaultPixKey, setDefaultPixKey] = useState('');
+  const [userLicenseInput, setUserLicenseInput] = useState('');
 
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [toastType, setToastType] = useState<'success' | 'error' | 'warning'>('success');
@@ -94,6 +96,75 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
     setToastMsg(msg);
     setToastType(type);
     setTimeout(() => setToastMsg(null), 4500);
+  };
+
+  const resolveLicenseSession = (
+    email: string, 
+    name: string, 
+    inputLicenseKey?: string, 
+    role?: string,
+    remember = true
+  ): { session: UserAuthSession; isDemoUser: boolean } => {
+    const cleanEmail = email.toLowerCase().trim();
+    const isAdmin = cleanEmail.includes('lucas') || cleanEmail.includes('admin') || cleanEmail.includes('lmoreira2019') || (role?.toLowerCase().includes('admin') ?? false);
+
+    // 1. Creator / Master Admin gets full unrestricted Lifetime PRO
+    if (isAdmin) {
+      return {
+        session: {
+          isAuthenticated: true,
+          email: cleanEmail,
+          name,
+          licenseKey: 'CTR-3D-CREATOR-MASTER',
+          licenseType: 'Vitalícia Pro',
+          licenseActivatedAt: new Date().toLocaleDateString('pt-BR'),
+          licenseExpiresAt: 'Ilimitado (Criador Master)',
+          rememberMe: remember,
+          isDemo: false,
+          isAdmin: true,
+        },
+        isDemoUser: false,
+      };
+    }
+
+    // 2. Check if a provided license key is valid
+    if (inputLicenseKey && inputLicenseKey.trim()) {
+      const actResult = StorageService.activateLicenseKey(inputLicenseKey.trim());
+      if (actResult.success && actResult.record) {
+        return {
+          session: {
+            isAuthenticated: true,
+            email: cleanEmail,
+            name,
+            licenseKey: actResult.record.key,
+            licenseType: actResult.record.planType,
+            licenseActivatedAt: new Date().toLocaleDateString('pt-BR'),
+            licenseExpiresAt: actResult.record.expiresAt,
+            rememberMe: remember,
+            isDemo: false,
+            isAdmin: false,
+          },
+          isDemoUser: false,
+        };
+      }
+    }
+
+    // 3. Regular users without a paid key start in DEMO MODE (Degustação)
+    return {
+      session: {
+        isAuthenticated: true,
+        email: cleanEmail,
+        name,
+        licenseKey: 'CTR-3D-DEMO-TEST',
+        licenseType: 'Demonstração',
+        licenseActivatedAt: new Date().toLocaleDateString('pt-BR'),
+        licenseExpiresAt: 'Modo Degustação (Limites Ativos)',
+        rememberMe: remember,
+        isDemo: true,
+        isAdmin: false,
+      },
+      isDemoUser: true,
+    };
   };
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
@@ -147,18 +218,20 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
             defaultDeliveryDays: profileData.default_delivery_days || 5,
           } : currentUser;
 
-          const session: UserAuthSession = {
-            isAuthenticated: true,
-            email: loginEmail.trim(),
-            name: loadedUser.name,
-            licenseKey: profileData?.license_key || 'CTR-3D-SUPABASE-PRO',
-            licenseType: 'Vitalícia Pro',
-            licenseActivatedAt: new Date().toLocaleDateString('pt-BR'),
-            rememberMe,
-          };
+          const { session, isDemoUser } = resolveLicenseSession(
+            loginEmail.trim(),
+            loadedUser.name,
+            profileData?.license_key,
+            loadedUser.role,
+            rememberMe
+          );
+
+          loadedUser.isDemo = isDemoUser;
+          loadedUser.licenseType = session.licenseType;
+          loadedUser.licenseKey = session.licenseKey;
 
           StorageService.saveAuthSession(session);
-          showToast('Login realizado com sucesso!', 'success');
+          showToast(isDemoUser ? 'Bem-vindo! Entrando em Modo Demonstração.' : 'Login realizado com sucesso!', 'success');
           onLoginSuccess(loadedUser, session);
           return;
         }
@@ -172,20 +245,21 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
       }
     } else {
       // Local / Offline Mode Login
-      const session: UserAuthSession = {
-        isAuthenticated: true,
-        email: loginEmail.trim(),
-        name: userName || loginEmail.split('@')[0] || 'Operador Maker',
-        licenseKey: 'CTR-3D-LOCAL-PRO',
-        licenseType: 'Vitalícia Pro',
-        licenseActivatedAt: new Date().toLocaleDateString('pt-BR'),
-        rememberMe,
-      };
+      const { session, isDemoUser } = resolveLicenseSession(
+        loginEmail.trim(),
+        userName || loginEmail.split('@')[0] || 'Operador Maker',
+        undefined,
+        currentUser.role,
+        rememberMe
+      );
 
       const loggedUser: UserProfile = {
         ...currentUser,
         email: loginEmail.trim(),
         name: session.name,
+        isDemo: isDemoUser,
+        licenseType: session.licenseType,
+        licenseKey: session.licenseKey,
       };
 
       StorageService.saveAuthSession(session);
@@ -207,6 +281,14 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
 
     setLoading(true);
 
+    const { session, isDemoUser } = resolveLicenseSession(
+      userEmail.trim(),
+      userName.trim(),
+      userLicenseInput.trim(),
+      currentUser.role,
+      true
+    );
+
     const updatedUser: UserProfile = {
       ...currentUser,
       name: userName.trim(),
@@ -217,16 +299,10 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
       storePhone: storePhone.trim(),
       storeCity: storeCity.trim(),
       defaultPixKey: defaultPixKey.trim(),
-    };
-
-    const session: UserAuthSession = {
-      isAuthenticated: true,
-      email: userEmail.trim(),
-      name: userName.trim(),
-      licenseKey,
-      licenseType: 'Vitalícia Pro',
-      licenseActivatedAt: new Date().toLocaleDateString('pt-BR'),
-      rememberMe: true,
+      isDemo: isDemoUser,
+      licenseType: session.licenseType,
+      licenseKey: session.licenseKey,
+      licenseExpiresAt: session.licenseExpiresAt,
     };
 
     if (isSupabaseConfigured() && userPassword) {
@@ -258,7 +334,7 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
             store_phone: storePhone.trim(),
             store_city: storeCity.trim(),
             default_pix_key: defaultPixKey.trim(),
-            license_key: licenseKey,
+            license_key: session.licenseKey,
             updated_at: new Date().toISOString(),
           });
         }
@@ -272,7 +348,7 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
       }
     }
 
-    showToast('Conta e loja criadas com sucesso!', 'success');
+    showToast(isDemoUser ? 'Conta criada! Entrando em Modo Demonstração (Degustação).' : 'Conta e plano PRO ativados com sucesso!', 'success');
     StorageService.saveAuthSession(session);
     onLoginSuccess(updatedUser, session);
   };
@@ -395,6 +471,7 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
                     <input
                       type="text"
                       required
+                      maxLength={60}
                       value={userName}
                       onChange={(e) => setUserName(e.target.value)}
                       placeholder="Ex: Lucas Gabriel"
@@ -407,6 +484,7 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
                     <input
                       type="email"
                       required
+                      maxLength={100}
                       value={userEmail}
                       onChange={(e) => setUserEmail(e.target.value)}
                       placeholder="seu-email@exemplo.com"
@@ -415,10 +493,12 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">Senha *</label>
+                    <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">Senha * (mínimo 6 caracteres)</label>
                     <input
                       type="password"
                       required
+                      minLength={6}
+                      maxLength={50}
                       value={userPassword}
                       onChange={(e) => setUserPassword(e.target.value)}
                       placeholder="••••••••"
@@ -462,6 +542,7 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
                     <input
                       type="text"
                       required
+                      maxLength={60}
                       value={storeName}
                       onChange={(e) => setStoreName(e.target.value)}
                       placeholder="Ex: Nexus 3D Studio"
@@ -474,8 +555,9 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
                       <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">WhatsApp Comercial</label>
                       <input
                         type="text"
+                        maxLength={15}
                         value={storePhone}
-                        onChange={(e) => setStorePhone(e.target.value)}
+                        onChange={(e) => setStorePhone(maskPhone(e.target.value))}
                         placeholder="(11) 98765-4321"
                         className="w-full px-3 py-2 text-xs rounded-xl bg-[#1e293b] border border-slate-700 text-white focus:outline-none focus:border-amber-500"
                       />
@@ -485,6 +567,7 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
                       <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">Cidade / UF</label>
                       <input
                         type="text"
+                        maxLength={60}
                         value={storeCity}
                         onChange={(e) => setStoreCity(e.target.value)}
                         placeholder="Ex: Curitiba - PR"
@@ -497,11 +580,31 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
                     <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">Chave Pix Padrão</label>
                     <input
                       type="text"
+                      maxLength={80}
                       value={defaultPixKey}
                       onChange={(e) => setDefaultPixKey(e.target.value)}
                       placeholder="Chave Pix para cobrança de 50% de entrada"
                       className="w-full px-3 py-2 text-xs font-mono rounded-xl bg-[#1e293b] border border-slate-700 text-emerald-400 focus:outline-none focus:border-amber-500"
                     />
+                  </div>
+
+                  {/* Optional License Key */}
+                  <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-1.5">
+                    <label className="block text-[11px] font-bold uppercase text-amber-300 flex items-center gap-1.5">
+                      <Key className="w-3.5 h-3.5" />
+                      <span>Possui Chave de Licença PRO? (Opcional)</span>
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={30}
+                      value={userLicenseInput}
+                      onChange={(e) => setUserLicenseInput(e.target.value.toUpperCase())}
+                      placeholder="Ex: CTR-3D-2026-PRO-9842"
+                      className="w-full px-3 py-2 text-xs font-mono rounded-xl bg-[#111827] border border-amber-500/40 text-amber-300 focus:outline-none focus:border-amber-400 placeholder-amber-500/40"
+                    />
+                    <p className="text-[10px] text-slate-400 leading-relaxed">
+                      Se você já comprou sua licença, insira o código acima para desbloquear o sistema sem limites. Se não tiver, você entrará no <strong>Modo Demonstração Gratuita</strong>.
+                    </p>
                   </div>
                 </div>
 
@@ -539,6 +642,7 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
                   <input
                     type="email"
                     required
+                    maxLength={100}
                     value={loginEmail}
                     onChange={(e) => setLoginEmail(e.target.value)}
                     placeholder="seu-email@exemplo.com"
@@ -554,6 +658,7 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
                   <input
                     type="password"
                     required
+                    maxLength={50}
                     value={loginPassword}
                     onChange={(e) => setLoginPassword(e.target.value)}
                     placeholder="••••••••"

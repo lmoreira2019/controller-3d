@@ -78,3 +78,32 @@ input[type="range"]::-webkit-slider-thumb {
   box-shadow: 0 0 10px rgba(0, 174, 66, 0.5);
   border: 2px solid white;
 }
+
+/* ==========================================================================
+   PRINT STYLES (A4, 2 VIAS: CLIENTE & LOJA)
+   ========================================================================== */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 8mm 10mm;
+  }
+
+  body {
+    background: white !important;
+    color: #0f172a !important;
+    font-size: 11pt !important;
+  }
+
+  header, nav, aside, .no-print, [data-no-print="true"] {
+    display: none !important;
+  }
+
+  .page-break {
+    page-break-before: always !important;
+    break-before: page !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+}

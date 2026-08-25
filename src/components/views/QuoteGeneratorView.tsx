@@ -20,12 +20,16 @@ import {
   Sparkles,
   ArrowRight,
   Eye,
-  X
+  X,
+  Package,
+  Wrench,
+  CheckSquare
 } from 'lucide-react';
-import { QuoteData, QuoteItemData, UserProfile } from '../../types';
+import { QuoteData, QuoteItemData, UserProfile, ProductItemData, ClientData } from '../../types';
 import { DbService } from '../../services/dbService';
 import { StorageService } from '../../services/storageService';
 import { DemoUpgradeModal } from '../common/DemoUpgradeModal';
+import { maskPhone, maskDocument, formatBRL } from '../../utils/formatters';
 
 interface QuoteGeneratorViewProps {
   user: UserProfile;
@@ -40,10 +44,12 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
 }) => {
   const isDemo = StorageService.isDemoMode();
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
-  const [registeredClients, setRegisteredClients] = useState<any[]>([]);
+  const [registeredClients, setRegisteredClients] = useState<ClientData[]>([]);
+  const [registeredProducts, setRegisteredProducts] = useState<ProductItemData[]>([]);
 
   useEffect(() => {
     DbService.getClients().then(setRegisteredClients).catch(console.error);
+    DbService.getProducts().then(setRegisteredProducts).catch(console.error);
   }, []);
 
   // Store Settings (Editable in header)
@@ -90,13 +96,17 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
   );
 
   // New item draft state
+  const [selectedCatalogId, setSelectedCatalogId] = useState('');
   const [newItemDesc, setNewItemDesc] = useState('');
   const [newItemFilament, setNewItemFilament] = useState('PLA Basic');
   const [newItemQty, setNewItemQty] = useState(1);
   const [newItemUnitPrice, setNewItemUnitPrice] = useState<number | string>('');
+  const [newItemWeight, setNewItemWeight] = useState<number>(0);
+  const [newItemTimeHours, setNewItemTimeHours] = useState<number>(0);
 
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const [previewTab, setPreviewTab] = useState<'both' | 'client' | 'store'>('both');
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -116,7 +126,21 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
   const downPaymentAmount = Number((totalAmount * (downPaymentPercentage / 100)).toFixed(2));
   const remainingAmount = Number((totalAmount - downPaymentAmount).toFixed(2));
 
-  const formatBRL = (val: number) => `R$ ${val.toFixed(2).replace('.', ',')}`;
+  // Handle Catalog Product Selection
+  const handleSelectProduct = (productId: string) => {
+    setSelectedCatalogId(productId);
+    if (!productId) return;
+    const prod = registeredProducts.find(p => p.id === productId);
+    if (prod) {
+      setNewItemDesc(prod.name);
+      setNewItemFilament(prod.filamentType || 'PLA');
+      setNewItemUnitPrice(prod.priceB2C || prod.priceB2B || '');
+      setNewItemWeight(prod.weightGrams || 0);
+      setNewItemTimeHours(prod.timeHours || 0);
+      setNewItemQty(1);
+      showToast(`Produto "${prod.name}" carregado! O valor de venda está pronto para edição.`);
+    }
+  };
 
   const handleAddItem = (e: React.FormEvent) => {
     e.preventDefault();
@@ -141,16 +165,26 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
 
     setItems([...items, newItem]);
     setNewItemDesc('');
-    setNewItemQty(1);
     setNewItemUnitPrice('');
-    showToast('Item adicionado ao orçamento!');
+    setNewItemQty(1);
+    setSelectedCatalogId('');
+    showToast('Peça adicionada ao orçamento!');
+  };
+
+  const handleUpdateItemPrice = (id: string, newPrice: number) => {
+    setItems(items.map(it => it.id === id ? { ...it, unitPrice: Math.max(0, newPrice), totalPrice: Math.max(0, newPrice) * it.quantity } : it));
+  };
+
+  const handleUpdateItemQty = (id: string, newQty: number) => {
+    if (newQty < 1) return;
+    setItems(items.map(it => it.id === id ? { ...it, quantity: newQty, totalPrice: it.unitPrice * newQty } : it));
   };
 
   const handleRemoveItem = (id: string) => {
     setItems(items.filter(it => it.id !== id));
   };
 
-  const handleSelectClient = (client: any) => {
+  const handleSelectClient = (client: ClientData) => {
     setClientName(client.name || '');
     setClientDocument(client.document || '');
     setClientPhone(client.phone || '');
@@ -173,7 +207,7 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
       `⭐ *TOTAL: ${formatBRL(totalAmount)}*\n\n` +
       `💳 *CONDIÇÃO DE PAGAMENTO:*\n` +
       `• Opção: ${paymentType === 'entry_50_50' ? '50% de Entrada + 50% na Entrega' : paymentType === 'full_advance' ? '100% Antecipado' : 'A Combinar'}\n` +
-      `• 🟢 *Valor da Entrada (50%): ${formatBRL(downPaymentAmount)}*\n` +
+      `• 🟢 *Valor da Entrada (${downPaymentPercentage}%): ${formatBRL(downPaymentAmount)}*\n` +
       `• ⏳ *Restante na Entrega: ${formatBRL(remainingAmount)}*\n` +
       `• Chave Pix: ${pixKey}\n\n` +
       `_Qualquer dúvida estamos à disposição!_`;
@@ -185,22 +219,26 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
     showToast('Proposta pronta enviada para o WhatsApp!');
   };
 
-  const handlePrint = () => {
-    window.print();
+  const handleDirectPrint = () => {
+    setIsPreviewOpen(true);
+    setPreviewTab('both');
+    setTimeout(() => {
+      window.print();
+    }, 250);
   };
 
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6 select-none font-sans">
       {/* Toast Notification */}
       {toastMsg && (
-        <div className="fixed top-16 right-6 z-50 px-4 py-2.5 bg-amber-500 text-slate-950 text-xs font-bold rounded-xl shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
+        <div className="fixed top-16 right-6 z-50 px-4 py-2.5 bg-amber-500 text-slate-950 text-xs font-bold rounded-xl shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2 no-print">
           <Check className="w-4 h-4 stroke-[3]" />
           <span>{toastMsg}</span>
         </div>
       )}
 
       {/* Action Header Bar */}
-      <div className={`p-5 rounded-2xl border flex flex-wrap items-center justify-between gap-4 ${
+      <div className={`p-5 rounded-2xl border flex flex-wrap items-center justify-between gap-4 no-print ${
         isDark ? 'bg-[#111827] border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900 shadow-sm'
       }`}>
         <div>
@@ -216,7 +254,7 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
             </span>
           </div>
           <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-            Gere propostas comerciais com logo da loja, divisão de 50% de entrada, previsão de entrega e envio no WhatsApp
+            Gere propostas comerciais com logo da loja, divisão de 50% de entrada, previsão de entrega e impressão de 2 vias (Cliente e Loja)
           </p>
         </div>
 
@@ -224,24 +262,27 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setIsPreviewOpen(true)}
+            onClick={() => {
+              setIsPreviewOpen(true);
+              setPreviewTab('both');
+            }}
             className={`px-3.5 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
               isDark ? 'bg-[#1e293b] hover:bg-slate-700 text-slate-200 border-slate-700' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
             }`}
           >
             <Eye className="w-4 h-4 text-cyan-400" />
-            <span>Visualizar Proposta</span>
+            <span>Visualizar 2 Vias</span>
           </button>
 
           <button
             type="button"
-            onClick={handlePrint}
+            onClick={handleDirectPrint}
             className={`px-3.5 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
               isDark ? 'bg-[#1e293b] hover:bg-slate-700 text-slate-200 border-slate-700' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
             }`}
           >
             <Printer className="w-4 h-4 text-emerald-400" />
-            <span>Imprimir / PDF</span>
+            <span>Imprimir 2 Vias (PDF)</span>
           </button>
 
           <button
@@ -256,7 +297,7 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
       </div>
 
       {/* Main Proposal Editor Form */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 no-print">
         {/* Left 2 Columns: Store Info, Client Info, Items */}
         <div className="lg:col-span-2 space-y-5">
           {/* Card: Dados da Loja & Cabeçalho do Orçamento */}
@@ -271,6 +312,7 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
                 <label className="block text-[11px] font-bold text-slate-400 mb-1">Nome da Empresa / Loja 3D</label>
                 <input
                   type="text"
+                  maxLength={60}
                   value={storeName}
                   onChange={(e) => setStoreName(e.target.value)}
                   className={`w-full px-3 py-2 rounded-xl border ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
@@ -281,8 +323,10 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
                 <label className="block text-[11px] font-bold text-slate-400 mb-1">CNPJ / CPF</label>
                 <input
                   type="text"
+                  maxLength={18}
                   value={storeDocument}
-                  onChange={(e) => setStoreDocument(e.target.value)}
+                  onChange={(e) => setStoreDocument(maskDocument(e.target.value))}
+                  placeholder="00.000.000/0000-00"
                   className={`w-full px-3 py-2 rounded-xl border ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
                 />
               </div>
@@ -291,8 +335,10 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
                 <label className="block text-[11px] font-bold text-slate-400 mb-1">WhatsApp / Telefone</label>
                 <input
                   type="text"
+                  maxLength={15}
                   value={storePhone}
-                  onChange={(e) => setStorePhone(e.target.value)}
+                  onChange={(e) => setStorePhone(maskPhone(e.target.value))}
+                  placeholder="(11) 98765-4321"
                   className={`w-full px-3 py-2 rounded-xl border ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
                 />
               </div>
@@ -300,9 +346,11 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
               <div>
                 <label className="block text-[11px] font-bold text-slate-400 mb-1">E-mail Comercial</label>
                 <input
-                  type="text"
+                  type="email"
+                  maxLength={100}
                   value={storeEmail}
                   onChange={(e) => setStoreEmail(e.target.value)}
+                  placeholder="contato@minhaloja.com"
                   className={`w-full px-3 py-2 rounded-xl border ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
                 />
               </div>
@@ -311,8 +359,10 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
                 <label className="block text-[11px] font-bold text-slate-400 mb-1">Cidade / Estado</label>
                 <input
                   type="text"
+                  maxLength={60}
                   value={storeCity}
                   onChange={(e) => setStoreCity(e.target.value)}
+                  placeholder="Ex: Belo Horizonte - MG"
                   className={`w-full px-3 py-2 rounded-xl border ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
                 />
               </div>
@@ -353,8 +403,10 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
                 <input
                   type="text"
                   required
+                  maxLength={80}
                   value={clientName}
                   onChange={(e) => setClientName(e.target.value)}
+                  placeholder="Ex: João da Silva / Nexus Tech"
                   className={`w-full px-3 py-2 rounded-xl border ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
                 />
               </div>
@@ -364,8 +416,10 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
                 <input
                   type="text"
                   required
+                  maxLength={15}
                   value={clientPhone}
-                  onChange={(e) => setClientPhone(e.target.value)}
+                  onChange={(e) => setClientPhone(maskPhone(e.target.value))}
+                  placeholder="(11) 98765-4321"
                   className={`w-full px-3 py-2 rounded-xl border ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
                 />
               </div>
@@ -374,8 +428,10 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
                 <label className="block text-[11px] font-bold text-slate-400 mb-1">E-mail</label>
                 <input
                   type="email"
+                  maxLength={100}
                   value={clientEmail}
                   onChange={(e) => setClientEmail(e.target.value)}
+                  placeholder="cliente@email.com"
                   className={`w-full px-3 py-2 rounded-xl border ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
                 />
               </div>
@@ -384,8 +440,10 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
                 <label className="block text-[11px] font-bold text-slate-400 mb-1">CPF / CNPJ</label>
                 <input
                   type="text"
+                  maxLength={18}
                   value={clientDocument}
-                  onChange={(e) => setClientDocument(e.target.value)}
+                  onChange={(e) => setClientDocument(maskDocument(e.target.value))}
+                  placeholder="000.000.000-00"
                   className={`w-full px-3 py-2 rounded-xl border ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
                 />
               </div>
@@ -394,8 +452,10 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
                 <label className="block text-[11px] font-bold text-slate-400 mb-1">Endereço de Entrega</label>
                 <input
                   type="text"
+                  maxLength={120}
                   value={clientAddress}
                   onChange={(e) => setClientAddress(e.target.value)}
+                  placeholder="Rua, Número, Bairro, Cidade"
                   className={`w-full px-3 py-2 rounded-xl border ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
                 />
               </div>
@@ -409,102 +469,179 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
               <span>3. Peças & Itens de Impressão 3D</span>
             </h3>
 
-            {/* Existing Items Table */}
+            {/* Existing Items Table with Inline Editing */}
             <div className="overflow-x-auto mb-4">
               <table className="w-full text-left text-xs">
                 <thead className={`border-b ${isDark ? 'border-slate-800 text-slate-400 font-bold' : 'border-slate-200 text-slate-600 font-bold'}`}>
                   <tr>
                     <th className="py-2.5 px-3">DESCRIÇÃO DA PEÇA</th>
                     <th className="py-2.5 px-3">FILAMENTO</th>
-                    <th className="py-2.5 px-3 text-center">QTD</th>
-                    <th className="py-2.5 px-3 text-right">VALOR UNIT.</th>
+                    <th className="py-2.5 px-3 text-center w-24">QTD</th>
+                    <th className="py-2.5 px-3 text-right w-32">VALOR UNIT. (R$)</th>
                     <th className="py-2.5 px-3 text-right">SUBTOTAL</th>
-                    <th className="py-2.5 px-3 text-center">AÇÃO</th>
+                    <th className="py-2.5 px-3 text-center w-12">AÇÃO</th>
                   </tr>
                 </thead>
                 <tbody className={`divide-y ${isDark ? 'divide-slate-800/60' : 'divide-slate-200'}`}>
-                  {items.map((it) => (
-                    <tr key={it.id} className={isDark ? 'hover:bg-slate-800/40' : 'hover:bg-slate-50'}>
-                      <td className="py-2.5 px-3 font-semibold text-slate-200">
-                        {it.description}
-                      </td>
-                      <td className="py-2.5 px-3 text-slate-400">
-                        {it.filamentType}
-                      </td>
-                      <td className="py-2.5 px-3 text-center font-mono font-bold">
-                        {it.quantity}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-mono">
-                        {formatBRL(it.unitPrice)}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-400">
-                        {formatBRL(it.unitPrice * it.quantity)}
-                      </td>
-                      <td className="py-2.5 px-3 text-center">
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveItem(it.id)}
-                          className="p-1 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                  {items.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-6 text-center text-slate-500 italic">
+                        Nenhum item adicionado ainda. Busque um produto cadastrado no catálogo ou digite manualmente abaixo.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    items.map((it) => (
+                      <tr key={it.id} className={isDark ? 'hover:bg-slate-800/40' : 'hover:bg-slate-50'}>
+                        <td className="py-2.5 px-3 font-semibold text-slate-200">
+                          {it.description}
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-400">
+                          {it.filamentType}
+                        </td>
+                        <td className="py-2.5 px-3 text-center">
+                          <input
+                            type="number"
+                            min="1"
+                            max="1000"
+                            value={it.quantity}
+                            onChange={(e) => handleUpdateItemQty(it.id, parseInt(e.target.value) || 1)}
+                            className="w-16 px-1.5 py-1 text-center font-mono font-bold rounded-lg border bg-slate-900 border-slate-700 text-white"
+                          />
+                        </td>
+                        <td className="py-2.5 px-3 text-right">
+                          <input
+                            type="number"
+                            step="0.50"
+                            min="0"
+                            value={it.unitPrice}
+                            onChange={(e) => handleUpdateItemPrice(it.id, parseFloat(e.target.value) || 0)}
+                            className="w-24 px-1.5 py-1 text-right font-mono rounded-lg border bg-slate-900 border-slate-700 text-amber-300 font-semibold"
+                          />
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-400">
+                          {formatBRL(it.unitPrice * it.quantity)}
+                        </td>
+                        <td className="py-2.5 px-3 text-center">
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveItem(it.id)}
+                            className="p-1 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
+                            title="Remover item"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
 
             {/* Add New Item Mini-Form */}
-            <form onSubmit={handleAddItem} className="p-3.5 rounded-xl bg-[#1e293b]/60 border border-slate-700/80 space-y-3">
-              <span className="text-[11px] font-bold text-slate-300 block">+ Adicionar Nova Peça ao Orçamento</span>
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
-                <div className="sm:col-span-2">
+            <form onSubmit={handleAddItem} className="p-4 rounded-xl bg-[#1e293b]/70 border border-slate-700/80 space-y-3.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-slate-200 flex items-center gap-1.5">
+                  <Plus className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Adicionar Nova Peça ao Orçamento</span>
+                </span>
+                {registeredProducts.length > 0 && (
+                  <span className="text-[10px] text-amber-400 font-semibold">
+                    {registeredProducts.length} produtos disponíveis no catálogo
+                  </span>
+                )}
+              </div>
+
+              {/* Quick Select from Registered Products */}
+              {registeredProducts.length > 0 && (
+                <div className="p-2.5 rounded-xl bg-slate-900/80 border border-amber-500/30">
+                  <label className="block text-[10px] font-bold uppercase text-amber-400 mb-1 flex items-center gap-1">
+                    <Package className="w-3 h-3" />
+                    <span>Buscar Produto Já Cadastrado no Catálogo:</span>
+                  </label>
+                  <select
+                    value={selectedCatalogId}
+                    onChange={(e) => handleSelectProduct(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-xl bg-[#111827] border border-amber-500/40 text-amber-300 font-medium focus:outline-none focus:border-amber-400"
+                  >
+                    <option value="">⚡ Selecione um produto para preencher e editar o preço...</option>
+                    {registeredProducts.map(p => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.category || 'Geral'}) — Preço Sugerido: {formatBRL(p.priceB2C || p.priceB2B || 0)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* Item inputs row */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 text-xs">
+                <div className="sm:col-span-5">
+                  <label className="block text-[10px] font-bold text-slate-400 mb-1">Descrição da Peça / Modelo STL *</label>
                   <input
                     type="text"
-                    placeholder="Descrição da Peça (Ex: Suporte Notebook, Vaso...)"
+                    required
+                    maxLength={80}
+                    placeholder="Ex: Suporte Articulado de Celular"
                     value={newItemDesc}
                     onChange={(e) => setNewItemDesc(e.target.value)}
-                    className="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white placeholder-slate-500"
+                    className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white placeholder-slate-500"
                   />
                 </div>
-                <div>
+
+                <div className="sm:col-span-3">
+                  <label className="block text-[10px] font-bold text-slate-400 mb-1">Material / Filamento</label>
                   <select
                     value={newItemFilament}
                     onChange={(e) => setNewItemFilament(e.target.value)}
-                    className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white"
+                    className="w-full px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"
                   >
-                    <option value="PLA Bambu Verde">PLA Bambu Verde</option>
-                    <option value="PLA Preto Fosco">PLA Preto Fosco</option>
+                    <option value="PLA Basic">PLA Basic (Padrão)</option>
+                    <option value="PLA Silk Premium">PLA Silk Premium</option>
                     <option value="PETG Reforçado">PETG Reforçado</option>
-                    <option value="PLA Silk Dourado">PLA Silk Dourado</option>
+                    <option value="ABS Técnico">ABS Técnico</option>
                     <option value="TPU Flexível">TPU Flexível</option>
+                    <option value="Resina UV">Resina UV Alta Definição</option>
                   </select>
                 </div>
-                <div className="flex gap-2">
+
+                <div className="sm:col-span-2">
+                  <label className="block text-[10px] font-bold text-slate-400 mb-1">Quantidade</label>
                   <input
                     type="number"
                     min="1"
+                    max="1000"
                     placeholder="Qtd"
                     value={newItemQty}
                     onChange={(e) => setNewItemQty(parseInt(e.target.value) || 1)}
-                    className="w-16 px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white font-mono text-center"
+                    className="w-full px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white font-mono text-center"
                   />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-[10px] font-bold text-slate-400 mb-1">Valor Venda (R$) *</label>
                   <input
                     type="number"
-                    step="0.5"
-                    placeholder="Preço (R$)"
+                    step="0.50"
+                    min="0"
+                    max="50000"
+                    required
+                    placeholder="0.00"
                     value={newItemUnitPrice}
-                    onChange={(e) => setNewItemUnitPrice(parseFloat(e.target.value) || 0)}
-                    className="w-24 px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white font-mono text-right"
+                    onChange={(e) => setNewItemUnitPrice(e.target.value)}
+                    className="w-full px-2 py-2 rounded-lg bg-slate-900 border border-amber-500/50 text-amber-300 font-mono font-bold text-right"
                   />
-                  <button
-                    type="submit"
-                    className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center justify-center cursor-pointer shadow-sm"
-                  >
-                    <Plus className="w-4 h-4 stroke-[3]" />
-                  </button>
                 </div>
+              </div>
+
+              <div className="pt-1 flex justify-end">
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-md shadow-amber-950/30"
+                >
+                  <Plus className="w-4 h-4 stroke-[3]" />
+                  <span>Inserir Peça no Orçamento</span>
+                </button>
               </div>
             </form>
           </div>
@@ -599,7 +736,7 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
                     onClick={() => setPaymentStatus('entry_paid')}
                     className={`py-1.5 px-2 rounded-lg text-[10px] font-bold border transition-all ${
                       paymentStatus === 'entry_paid'
-                        ? 'bg-cyan-500 text-slate-950 border-cyan-400'
+                        ? 'bg-emerald-500 text-slate-950 border-emerald-400'
                         : 'bg-slate-800 text-slate-400 border-slate-700'
                     }`}
                   >
@@ -610,73 +747,95 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
                     onClick={() => setPaymentStatus('fully_paid')}
                     className={`py-1.5 px-2 rounded-lg text-[10px] font-bold border transition-all ${
                       paymentStatus === 'fully_paid'
-                        ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                        ? 'bg-sky-500 text-slate-950 border-sky-400'
                         : 'bg-slate-800 text-slate-400 border-slate-700'
                     }`}
                   >
-                    100% Pago
+                    Quitado
                   </button>
                 </div>
               </div>
 
-              {/* Summary Breakdown Box (50% Down Payment Highlight) */}
-              <div className="p-4 rounded-xl bg-[#1e293b] border border-slate-700 space-y-2 mt-3">
-                <div className="flex justify-between text-xs text-slate-300">
-                  <span>Subtotal das Peças:</span>
-                  <span className="font-mono font-bold">{formatBRL(subtotal)}</span>
-                </div>
-
-                <div className="flex justify-between text-xs text-slate-300 items-center">
-                  <span>Taxa de Entrega / Frete:</span>
+              {/* Frete e Descontos */}
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-400 mb-1">Frete / Entrega (R$)</label>
                   <input
                     type="number"
-                    step="5"
+                    step="0.50"
+                    min="0"
                     value={freightCost}
                     onChange={(e) => setFreightCost(parseFloat(e.target.value) || 0)}
-                    className="w-20 px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-right font-mono text-xs"
+                    className={`w-full px-2.5 py-1.5 rounded-lg font-mono text-xs border ${isDark ? 'bg-[#1e293b] border-slate-700 text-white' : 'bg-slate-50 border-slate-200'}`}
                   />
                 </div>
 
-                <div className="pt-2 border-t border-slate-700 flex justify-between items-baseline">
-                  <span className="text-sm font-bold text-white">VALOR TOTAL:</span>
-                  <span className="text-lg font-bold font-mono text-amber-400">{formatBRL(totalAmount)}</span>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-400 mb-1">Desconto Especial (R$)</label>
+                  <input
+                    type="number"
+                    step="0.50"
+                    min="0"
+                    value={discount}
+                    onChange={(e) => setDiscount(parseFloat(e.target.value) || 0)}
+                    className={`w-full px-2.5 py-1.5 rounded-lg font-mono text-xs border ${isDark ? 'bg-[#1e293b] border-slate-700 text-rose-400' : 'bg-slate-50 border-slate-200'}`}
+                  />
+                </div>
+              </div>
+
+              {/* Summary Totals Box */}
+              <div className="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-2 mt-2">
+                <div className="flex justify-between text-slate-400 text-xs">
+                  <span>Subtotal das Peças:</span>
+                  <span className="font-mono text-slate-200">{formatBRL(subtotal)}</span>
+                </div>
+                {freightCost > 0 && (
+                  <div className="flex justify-between text-slate-400 text-xs">
+                    <span>Taxa de Entrega:</span>
+                    <span className="font-mono text-slate-200">+{formatBRL(freightCost)}</span>
+                  </div>
+                )}
+                {discount > 0 && (
+                  <div className="flex justify-between text-rose-400 text-xs">
+                    <span>Desconto Concedido:</span>
+                    <span className="font-mono">-{formatBRL(discount)}</span>
+                  </div>
+                )}
+                <div className="pt-2 border-t border-slate-800 flex justify-between items-center">
+                  <span className="text-xs font-bold text-white uppercase">Total do Orçamento:</span>
+                  <span className="text-base font-black font-mono text-amber-400">{formatBRL(totalAmount)}</span>
                 </div>
 
-                {/* The 50% split boxes requested by user */}
-                <div className="pt-2 border-t border-slate-700/80 grid grid-cols-2 gap-2 text-center">
-                  <div className="p-2 rounded-lg bg-emerald-950/60 border border-emerald-500/30">
-                    <span className="text-[10px] uppercase font-bold text-emerald-400 block">
+                {/* 50/50 Split Boxes */}
+                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800/80 text-center">
+                  <div className="p-2 rounded-lg bg-emerald-950/40 border border-emerald-500/30">
+                    <span className="text-[9px] font-bold uppercase text-emerald-400 block">
                       Entrada ({downPaymentPercentage}%)
                     </span>
-                    <strong className="text-sm font-mono text-emerald-400">
+                    <span className="text-xs font-mono font-bold text-emerald-300">
                       {formatBRL(downPaymentAmount)}
-                    </strong>
-                    <span className="text-[9px] text-slate-400 block mt-0.5">
-                      {paymentStatus === 'entry_paid' || paymentStatus === 'fully_paid' ? '✅ Confirmado' : '⏳ Aguardando'}
                     </span>
                   </div>
-
-                  <div className="p-2 rounded-lg bg-amber-950/60 border border-amber-500/30">
-                    <span className="text-[10px] uppercase font-bold text-amber-400 block">
-                      Falta Pagar
+                  <div className="p-2 rounded-lg bg-slate-800/60 border border-slate-700">
+                    <span className="text-[9px] font-bold uppercase text-slate-400 block">
+                      Saldo na Entrega
                     </span>
-                    <strong className="text-sm font-mono text-amber-400">
-                      {paymentStatus === 'fully_paid' ? 'R$ 0,00' : formatBRL(remainingAmount)}
-                    </strong>
-                    <span className="text-[9px] text-slate-400 block mt-0.5">
-                      {paymentStatus === 'fully_paid' ? '✅ Quitado' : 'Na entrega'}
+                    <span className="text-xs font-mono font-bold text-slate-200">
+                      {formatBRL(remainingAmount)}
                     </span>
                   </div>
                 </div>
               </div>
 
-              {/* Chave Pix */}
-              <div>
-                <label className="block text-[11px] font-bold text-slate-400 mb-1">Chave Pix para Depósito</label>
+              {/* Chave Pix para Entrada */}
+              <div className="pt-1">
+                <label className="block text-[10px] font-bold text-slate-400 mb-1">Chave Pix para Cobrança</label>
                 <input
                   type="text"
+                  maxLength={80}
                   value={pixKey}
                   onChange={(e) => setPixKey(e.target.value)}
+                  placeholder="Chave Pix (E-mail, CPF ou Telefone)"
                   className={`w-full px-3 py-1.5 rounded-lg text-xs font-mono border ${isDark ? 'bg-[#1e293b] border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200'}`}
                 />
               </div>
@@ -685,20 +844,59 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
         </div>
       </div>
 
-      {/* FULL PREVIEW MODAL / PRINT VIEW */}
+      {/* =========================================================================
+          FULL PREVIEW MODAL & PRINT VIEW (DUAS FOLHAS / 2 VIAS FORMATADAS)
+         ========================================================================= */}
       {isPreviewOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm overflow-y-auto">
-          <div className="bg-white text-slate-900 rounded-2xl max-w-3xl w-full p-8 shadow-2xl relative my-8 print:p-0 print:m-0 print:shadow-none">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/85 backdrop-blur-sm overflow-y-auto">
+          <div className="bg-white text-slate-900 rounded-3xl max-w-4xl w-full p-6 sm:p-8 shadow-2xl relative my-6 print:p-0 print:m-0 print:shadow-none print:max-w-none print:w-full print:rounded-none">
             {/* Header Close & Print Buttons */}
-            <div className="flex items-center justify-between pb-4 mb-6 border-b border-slate-200 print:hidden">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Visualização de Impressão / Folha A4
-              </span>
+            <div className="flex flex-wrap items-center justify-between pb-4 mb-6 border-b border-slate-200 gap-3 no-print">
+              <div>
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
+                  Pré-visualização do Documento A4
+                </span>
+                <span className="text-xs text-slate-400">
+                  Duas vias configuradas: <strong>1ª Via Cliente</strong> e <strong>2ª Via Loja</strong>
+                </span>
+              </div>
+
+              {/* Toggle tabs for preview */}
+              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => setPreviewTab('both')}
+                  className={`px-3 py-1.5 rounded-lg transition-all ${
+                    previewTab === 'both' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Ambas as Vias (2 Folhas)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewTab('client')}
+                  className={`px-3 py-1.5 rounded-lg transition-all ${
+                    previewTab === 'client' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  1ª Via (Cliente)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewTab('store')}
+                  className={`px-3 py-1.5 rounded-lg transition-all ${
+                    previewTab === 'store' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  2ª Via (Loja)
+                </button>
+              </div>
+
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={handlePrint}
-                  className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5"
+                  onClick={() => window.print()}
+                  className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-md"
                 >
                   <Printer className="w-4 h-4" />
                   <span>Imprimir / Salvar PDF</span>
@@ -706,131 +904,297 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsPreviewOpen(false)}
-                  className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600"
+                  className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
             </div>
 
-            {/* Document Body (Clean White A4 Layout) */}
-            <div className="space-y-6 text-slate-800">
-              {/* Proposal Header */}
-              <div className="flex justify-between items-start border-b border-slate-200 pb-5">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <div className="w-10 h-10 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center font-extrabold text-lg shadow-sm">
-                      3D
-                    </div>
-                    <div>
-                      <h2 className="text-xl font-bold text-slate-950">{storeName}</h2>
-                      <p className="text-xs text-slate-600">Impressão 3D • Prototipagem • Peças Técnicas & Decoração</p>
-                    </div>
-                  </div>
-                  <p className="text-xs text-slate-500 mt-2">
-                    CNPJ: {storeDocument} • WhatsApp: {storePhone} • {storeCity}
-                  </p>
-                </div>
-
-                <div className="text-right">
-                  <span className="text-xs font-bold text-amber-600 uppercase tracking-wider block">Proposta Comercial</span>
-                  <h3 className="text-lg font-mono font-bold text-slate-900">{quoteNumber}</h3>
-                  <p className="text-xs text-slate-500">Emissão: {issueDate} • Validade: {validUntilDate}</p>
-                </div>
-              </div>
-
-              {/* Client & Delivery Info Box */}
-              <div className="grid grid-cols-2 gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs">
-                <div>
-                  <span className="font-bold text-slate-500 uppercase tracking-wider text-[10px] block mb-1">CLIENTE / DESTINATÁRIO</span>
-                  <strong className="text-sm text-slate-950 block">{clientName}</strong>
-                  <p className="text-slate-600">WhatsApp: {clientPhone} • {clientEmail}</p>
-                  <p className="text-slate-600">{clientAddress}</p>
-                </div>
-
-                <div className="text-right">
-                  <span className="font-bold text-slate-500 uppercase tracking-wider text-[10px] block mb-1">PREVISÃO DE ENTREGA</span>
-                  <strong className="text-base text-amber-600 font-mono font-bold block">{estimatedDeliveryDate}</strong>
-                  <span className="inline-block mt-1 px-2.5 py-0.5 rounded-full font-bold text-[10px] bg-emerald-100 text-emerald-800">
-                    {paymentStatus === 'entry_paid' ? 'Entrada 50% Confirmada' : paymentStatus === 'fully_paid' ? '100% Quitado' : 'Aguardando Entrada'}
+            {/* ===================================================================
+                FOLHA 1: 1ª VIA — VIA DO CLIENTE (PROPOSTA COMERCIAL)
+               =================================================================== */}
+            {(previewTab === 'both' || previewTab === 'client') && (
+              <div className="space-y-5 text-slate-800 pb-8">
+                {/* Header Tag */}
+                <div className="flex items-center justify-between pb-2 border-b border-slate-300">
+                  <span className="px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-amber-500 text-slate-950">
+                    📄 1ª VIA — PROPOSTA COMERCIAL (VIA DO CLIENTE)
+                  </span>
+                  <span className="text-xs font-mono font-bold text-slate-600">
+                    Proposta Nº {quoteNumber}
                   </span>
                 </div>
-              </div>
 
-              {/* Items Table */}
-              <div>
-                <table className="w-full text-left text-xs border border-slate-200 rounded-lg overflow-hidden">
-                  <thead className="bg-slate-100 border-b border-slate-200 text-slate-700 font-bold">
-                    <tr>
-                      <th className="p-3">ITEM / DESCRIÇÃO</th>
-                      <th className="p-3">MATERIAL / FILAMENTO</th>
-                      <th className="p-3 text-center">QTD</th>
-                      <th className="p-3 text-right">VALOR UNIT.</th>
-                      <th className="p-3 text-right">TOTAL</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {items.map((it, idx) => (
-                      <tr key={idx}>
-                        <td className="p-3 font-semibold text-slate-900">{it.description}</td>
-                        <td className="p-3 text-slate-600">{it.filamentType}</td>
-                        <td className="p-3 text-center font-mono font-bold">{it.quantity}</td>
-                        <td className="p-3 text-right font-mono">{formatBRL(it.unitPrice)}</td>
-                        <td className="p-3 text-right font-mono font-bold text-slate-950">{formatBRL(it.unitPrice * it.quantity)}</td>
+                {/* Proposal Header */}
+                <div className="flex justify-between items-start pt-1">
+                  <div>
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-10 h-10 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center font-extrabold text-lg shadow-sm">
+                        3D
+                      </div>
+                      <div>
+                        <h2 className="text-xl font-black text-slate-950">{storeName}</h2>
+                        <p className="text-xs text-slate-600">Impressão 3D • Prototipagem • Peças Técnicas & Decoração</p>
+                      </div>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-2">
+                      CNPJ: {storeDocument || 'Não informado'} • WhatsApp: {storePhone || 'Não informado'} • {storeCity}
+                    </p>
+                  </div>
+
+                  <div className="text-right">
+                    <span className="text-xs font-bold text-amber-600 uppercase tracking-wider block">ORÇAMENTO COMERCIAL</span>
+                    <h3 className="text-lg font-mono font-bold text-slate-900">{quoteNumber}</h3>
+                    <p className="text-xs text-slate-500">Emissão: {issueDate} • Validade: {validUntilDate}</p>
+                  </div>
+                </div>
+
+                {/* Client & Delivery Info Box */}
+                <div className="grid grid-cols-2 gap-4 p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                  <div>
+                    <span className="font-bold text-slate-500 uppercase tracking-wider text-[10px] block mb-1">CLIENTE / DESTINATÁRIO</span>
+                    <strong className="text-sm text-slate-950 block">{clientName || 'Cliente não identificado'}</strong>
+                    <p className="text-slate-600">WhatsApp: {clientPhone || 'Não informado'} {clientEmail ? `• ${clientEmail}` : ''}</p>
+                    <p className="text-slate-600">{clientAddress || 'Endereço a combinar'}</p>
+                  </div>
+
+                  <div className="text-right">
+                    <span className="font-bold text-slate-500 uppercase tracking-wider text-[10px] block mb-1">PREVISÃO DE ENTREGA</span>
+                    <strong className="text-base text-amber-600 font-mono font-bold block">{estimatedDeliveryDate}</strong>
+                    <span className="inline-block mt-1 px-2.5 py-0.5 rounded-full font-bold text-[10px] bg-emerald-100 text-emerald-800">
+                      {paymentStatus === 'entry_paid' ? 'Entrada 50% Confirmada' : paymentStatus === 'fully_paid' ? '100% Quitado' : 'Aguardando Entrada'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Items Table */}
+                <div>
+                  <table className="w-full text-left text-xs border border-slate-200 rounded-lg overflow-hidden">
+                    <thead className="bg-slate-100 border-b border-slate-200 text-slate-700 font-bold">
+                      <tr>
+                        <th className="p-2.5">ITEM / DESCRIÇÃO DA PEÇA</th>
+                        <th className="p-2.5">MATERIAL / FILAMENTO</th>
+                        <th className="p-2.5 text-center">QTD</th>
+                        <th className="p-2.5 text-right">VALOR UNIT.</th>
+                        <th className="p-2.5 text-right">TOTAL</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {items.map((it, idx) => (
+                        <tr key={idx}>
+                          <td className="p-2.5 font-semibold text-slate-900">{it.description}</td>
+                          <td className="p-2.5 text-slate-600">{it.filamentType}</td>
+                          <td className="p-2.5 text-center font-mono font-bold">{it.quantity}</td>
+                          <td className="p-2.5 text-right font-mono">{formatBRL(it.unitPrice)}</td>
+                          <td className="p-2.5 text-right font-mono font-bold text-slate-950">{formatBRL(it.unitPrice * it.quantity)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
 
-              {/* Financial Breakdown & 50% Down Payment */}
-              <div className="flex justify-end">
-                <div className="w-72 p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
-                  <div className="flex justify-between text-slate-600">
-                    <span>Subtotal:</span>
-                    <span className="font-mono">{formatBRL(subtotal)}</span>
-                  </div>
-                  {freightCost > 0 && (
+                {/* Financial Breakdown & 50% Down Payment */}
+                <div className="flex justify-end">
+                  <div className="w-80 p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">
                     <div className="flex justify-between text-slate-600">
-                      <span>Frete / Entrega:</span>
-                      <span className="font-mono">{formatBRL(freightCost)}</span>
+                      <span>Subtotal:</span>
+                      <span className="font-mono">{formatBRL(subtotal)}</span>
                     </div>
-                  )}
-                  <div className="flex justify-between text-sm font-bold text-slate-950 pt-2 border-t border-slate-200">
-                    <span>VALOR TOTAL:</span>
-                    <span className="font-mono text-base text-amber-600">{formatBRL(totalAmount)}</span>
-                  </div>
+                    {freightCost > 0 && (
+                      <div className="flex justify-between text-slate-600">
+                        <span>Frete / Entrega:</span>
+                        <span className="font-mono">{formatBRL(freightCost)}</span>
+                      </div>
+                    )}
+                    {discount > 0 && (
+                      <div className="flex justify-between text-rose-600">
+                        <span>Desconto Especial:</span>
+                        <span className="font-mono">-{formatBRL(discount)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-sm font-bold text-slate-950 pt-1.5 border-t border-slate-200">
+                      <span>VALOR TOTAL:</span>
+                      <span className="font-mono text-base text-amber-600">{formatBRL(totalAmount)}</span>
+                    </div>
 
-                  <div className="pt-2 border-t border-slate-300 grid grid-cols-2 gap-2 text-center text-xs">
-                    <div className="p-2 rounded bg-emerald-50 border border-emerald-200">
-                      <span className="text-[10px] text-emerald-800 font-bold block">ENTRADA (50%)</span>
-                      <strong className="text-emerald-700 font-mono">{formatBRL(downPaymentAmount)}</strong>
-                    </div>
-                    <div className="p-2 rounded bg-slate-100 border border-slate-200">
-                      <span className="text-[10px] text-slate-600 font-bold block">FALTA PAGAR</span>
-                      <strong className="text-slate-800 font-mono">{formatBRL(remainingAmount)}</strong>
+                    <div className="pt-2 border-t border-slate-300 grid grid-cols-2 gap-2 text-center text-xs">
+                      <div className="p-2 rounded bg-emerald-50 border border-emerald-200">
+                        <span className="text-[9px] text-emerald-800 font-bold block">ENTRADA ({downPaymentPercentage}%)</span>
+                        <strong className="text-emerald-700 font-mono text-xs">{formatBRL(downPaymentAmount)}</strong>
+                      </div>
+                      <div className="p-2 rounded bg-slate-100 border border-slate-200">
+                        <span className="text-[9px] text-slate-600 font-bold block">FALTA PAGAR</span>
+                        <strong className="text-slate-800 font-mono text-xs">{formatBRL(remainingAmount)}</strong>
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
 
-              {/* Payment Details & Terms */}
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2">
-                <p><strong>Forma de Pagamento:</strong> {paymentMethod} • <strong>Chave Pix:</strong> {pixKey}</p>
-                <p className="text-slate-600"><strong>Observações:</strong> {observations}</p>
-                <p className="text-[11px] text-slate-500 whitespace-pre-line">{terms}</p>
-              </div>
-
-              {/* Demo Watermark if in Demo Mode */}
-              {isDemo && (
-                <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-center text-amber-900 text-xs font-bold space-y-0.5">
-                  <p className="uppercase tracking-wider">⚠️ Documento Gerado em Modo de Demonstração - Controller 3D</p>
-                  <p className="text-[10px] font-normal text-amber-800">
-                    Contrate a versão PRO para gerar orçamentos comerciais ilimitados e sem avisos.
-                  </p>
+                {/* Payment Details & Terms */}
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
+                  <p><strong>Forma de Pagamento:</strong> {paymentMethod} • <strong>Chave Pix:</strong> <span className="font-mono font-bold text-emerald-700">{pixKey || 'Consulte'}</span></p>
+                  <p className="text-slate-600"><strong>Observações:</strong> {observations}</p>
+                  <p className="text-[10px] text-slate-500 whitespace-pre-line">{terms}</p>
                 </div>
-              )}
-            </div>
+
+                {/* Signature Row */}
+                <div className="pt-6 grid grid-cols-2 gap-8 text-center text-xs text-slate-600">
+                  <div className="border-t border-slate-400 pt-1.5">
+                    <strong>{storeName}</strong>
+                    <span className="block text-[10px] text-slate-500">Responsável pela Emissão</span>
+                  </div>
+                  <div className="border-t border-slate-400 pt-1.5">
+                    <strong>{clientName || 'Aceite do Cliente'}</strong>
+                    <span className="block text-[10px] text-slate-500">Assinatura / Aprovação do Orçamento</span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ===================================================================
+                FOLHA 2: 2ª VIA — CONTROLE DE PRODUÇÃO & OFICINA 3D (VIA DA LOJA)
+               =================================================================== */}
+            {(previewTab === 'both' || previewTab === 'store') && (
+              <div className={`space-y-5 text-slate-800 pt-8 ${previewTab === 'both' ? 'border-t-2 border-dashed border-slate-300 page-break' : ''}`}>
+                {/* Header Tag */}
+                <div className="flex items-center justify-between pb-2 border-b border-slate-300">
+                  <span className="px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-slate-900 text-amber-400">
+                    🛠️ 2ª VIA — CONTROLE DE PRODUÇÃO & OFICINA 3D (VIA DA LOJA)
+                  </span>
+                  <span className="text-xs font-mono font-bold text-slate-600">
+                    Ordem de Produção #{quoteNumber.replace('ORC-', 'OP-')}
+                  </span>
+                </div>
+
+                {/* Store Internal Order Header */}
+                <div className="flex justify-between items-start pt-1">
+                  <div>
+                    <h2 className="text-xl font-black text-slate-950">{storeName} — Oficina Técnica 3D</h2>
+                    <p className="text-xs text-slate-600">Ficha Interna de Fatiamento, Impressão e Pós-processamento</p>
+                    <p className="text-xs text-slate-500 mt-1">
+                      Cliente: <strong>{clientName}</strong> • Telefone: <strong>{clientPhone}</strong>
+                    </p>
+                  </div>
+
+                  <div className="text-right">
+                    <span className="text-[10px] font-bold uppercase text-slate-500 block">DATA PROMETIDA DE ENTREGA</span>
+                    <h3 className="text-lg font-mono font-black text-amber-600">{estimatedDeliveryDate}</h3>
+                    <span className="text-xs text-slate-500">Emissão: {issueDate}</span>
+                  </div>
+                </div>
+
+                {/* Technical Print Table */}
+                <div>
+                  <table className="w-full text-left text-xs border border-slate-300 rounded-lg overflow-hidden">
+                    <thead className="bg-slate-200 border-b border-slate-300 text-slate-800 font-bold">
+                      <tr>
+                        <th className="p-2.5">PEÇA / ARQUIVO STL</th>
+                        <th className="p-2.5">FILAMENTO / COR</th>
+                        <th className="p-2.5 text-center">QTD</th>
+                        <th className="p-2.5 text-center">RESOLUÇÃO</th>
+                        <th className="p-2.5 text-center">STATUS PRODUÇÃO</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {items.map((it, idx) => (
+                        <tr key={idx} className="hover:bg-slate-50">
+                          <td className="p-2.5 font-bold text-slate-950">{it.description}</td>
+                          <td className="p-2.5 font-mono text-slate-700">{it.filamentType}</td>
+                          <td className="p-2.5 text-center font-mono font-bold text-slate-950 text-sm">{it.quantity}</td>
+                          <td className="p-2.5 text-center text-slate-600 font-mono">0.20mm</td>
+                          <td className="p-2.5 text-center">
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">
+                              A Imprimir
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Technical Checklist & Financial Verification */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Maker Checklist */}
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-300 text-xs space-y-2">
+                    <strong className="text-xs uppercase font-bold text-slate-800 flex items-center gap-1.5">
+                      <CheckSquare className="w-4 h-4 text-amber-600" />
+                      <span>Checklist de Qualidade & Processo</span>
+                    </strong>
+                    <div className="space-y-1.5 text-[11px] text-slate-700">
+                      <label className="flex items-center gap-2">
+                        <input type="checkbox" className="rounded text-amber-500" />
+                        <span>1. Fatiamento (G-code) configurado com suporte correto</span>
+                      </label>
+                      <label className="flex items-center gap-2">
+                        <input type="checkbox" className="rounded text-amber-500" />
+                        <span>2. Mesa nivelada e filamento calibrado</span>
+                      </label>
+                      <label className="flex items-center gap-2">
+                        <input type="checkbox" className="rounded text-amber-500" />
+                        <span>3. Impressão concluída sem delaminação ou empenamento</span>
+                      </label>
+                      <label className="flex items-center gap-2">
+                        <input type="checkbox" className="rounded text-amber-500" />
+                        <span>4. Remoção de suportes & acabamento mecânico/lixamento</span>
+                      </label>
+                      <label className="flex items-center gap-2">
+                        <input type="checkbox" className="rounded text-amber-500" />
+                        <span>5. Embalagem de envio protegida com plástico bolha</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Financial & Delivery Control */}
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-300 text-xs space-y-2">
+                    <strong className="text-xs uppercase font-bold text-slate-800 flex items-center gap-1.5">
+                      <DollarSign className="w-4 h-4 text-emerald-600" />
+                      <span>Controle Financeiro da Oficina</span>
+                    </strong>
+                    <div className="space-y-1 text-xs">
+                      <div className="flex justify-between text-slate-700">
+                        <span>Valor Total do Pedido:</span>
+                        <strong className="font-mono">{formatBRL(totalAmount)}</strong>
+                      </div>
+                      <div className="flex justify-between text-emerald-700 font-semibold">
+                        <span>Entrada de 50% (Sinal):</span>
+                        <span className="font-mono">{formatBRL(downPaymentAmount)}</span>
+                      </div>
+                      <div className="flex justify-between text-amber-800 font-bold pt-1 border-t border-slate-200">
+                        <span>Saldo Restante a Cobrar na Entrega:</span>
+                        <span className="font-mono text-sm">{formatBRL(remainingAmount)}</span>
+                      </div>
+                    </div>
+                    <p className="text-[10px] text-slate-500 pt-1">
+                      * Não liberar a entrega sem a confirmação de recebimento do saldo restante.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Technical Signatures */}
+                <div className="pt-6 grid grid-cols-2 gap-8 text-center text-xs text-slate-600">
+                  <div className="border-t border-slate-400 pt-1.5">
+                    <strong>Operador Técnico / Maker</strong>
+                    <span className="block text-[10px] text-slate-500">Conferência de Qualidade 3D</span>
+                  </div>
+                  <div className="border-t border-slate-400 pt-1.5">
+                    <strong>Comprovante de Retirada do Cliente</strong>
+                    <span className="block text-[10px] text-slate-500">Recebido em ____/____/2026</span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Demo Watermark if in Demo Mode */}
+            {isDemo && (
+              <div className="mt-4 p-3 rounded-xl bg-amber-50 border border-amber-300 text-center text-amber-900 text-xs font-bold space-y-0.5 no-print">
+                <p className="uppercase tracking-wider">⚠️ Documento Gerado em Modo de Demonstração - Controller 3D</p>
+                <p className="text-[10px] font-normal text-amber-800">
+                  Contrate a versão PRO para gerar orçamentos comerciais ilimitados e sem avisos.
+                </p>
+              </div>
+            )}
           </div>
         </div>
       )}

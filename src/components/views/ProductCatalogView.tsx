@@ -210,11 +210,12 @@ export const ProductCatalogView: React.FC<ProductCatalogViewProps> = ({
             {/* NOME */}
             <div className="lg:col-span-1">
               <label className="block text-[11px] font-bold tracking-wider uppercase text-slate-400 mb-1">
-                NOME DO MODELO
+                NOME DO MODELO *
               </label>
               <input
                 type="text"
                 required
+                maxLength={80}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Ex: Suporte Notebook"
@@ -231,6 +232,7 @@ export const ProductCatalogView: React.FC<ProductCatalogViewProps> = ({
               </label>
               <input
                 type="text"
+                maxLength={40}
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
                 placeholder="Ex: Decoração / Tech"
@@ -249,6 +251,7 @@ export const ProductCatalogView: React.FC<ProductCatalogViewProps> = ({
                 type="number"
                 step="0.1"
                 min="0"
+                max="999"
                 value={timeHours}
                 onChange={(e) => setTimeHours(e.target.value)}
                 placeholder="0.0"
@@ -267,6 +270,7 @@ export const ProductCatalogView: React.FC<ProductCatalogViewProps> = ({
                 type="number"
                 step="1"
                 min="0"
+                max="50000"
                 value={weightGrams}
                 onChange={(e) => setWeightGrams(e.target.value)}
                 placeholder="0"
@@ -285,6 +289,7 @@ export const ProductCatalogView: React.FC<ProductCatalogViewProps> = ({
                 type="number"
                 step="0.05"
                 min="0"
+                max="10000"
                 value={accessoryCost}
                 onChange={(e) => setAccessoryCost(e.target.value)}
                 placeholder="0.00"
