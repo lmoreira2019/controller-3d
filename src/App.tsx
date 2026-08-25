@@ -150,7 +150,7 @@ export const App: React.FC = () => {
   }
 
   return (
-    <div className={`min-h-screen w-full flex flex-col font-sans transition-colors duration-200 ${
+    <div className={`app-container min-h-screen w-full flex flex-col font-sans transition-colors duration-200 print:bg-white print:p-0 print:m-0 print:min-h-0 print:h-auto print:block ${
       isDark ? 'bg-[#0b0f17] text-slate-100' : 'bg-[#f4f6f9] text-slate-900'
     }`}>
       {/* Top Navbar */}
@@ -166,7 +166,7 @@ export const App: React.FC = () => {
       />
 
       {/* Main Full-Width Content View */}
-      <main className="flex-1 w-full pb-16 md:pb-6 overflow-y-auto">
+      <main className="flex-1 w-full pb-16 md:pb-6 overflow-y-auto print:p-0 print:m-0 print:overflow-visible print:h-auto print:block">
         {activeTab === 'products' && (
           <ProductCatalogView
             isDark={isDark}

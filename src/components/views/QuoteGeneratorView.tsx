@@ -231,11 +231,11 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
     setPreviewTab('both');
     setTimeout(() => {
       window.print();
-    }, 250);
+    }, 350);
   };
 
   return (
-    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6 select-none font-sans">
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6 select-none font-sans print:p-0 print:m-0 print:space-y-0 print:max-w-none print:w-full print:static">
       {/* Toast Notification */}
       {toastMsg && (
         <div className="fixed top-16 right-6 z-50 px-4 py-2.5 bg-amber-500 text-slate-950 text-xs font-bold rounded-xl shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2 no-print">
@@ -943,13 +943,18 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
                 FOLHA 1: 1ª VIA — VIA DO CLIENTE (PROPOSTA COMERCIAL)
                =================================================================== */}
             {(previewTab === 'both' || previewTab === 'client') && (
-              <div className="space-y-5 text-slate-800 pb-8">
-                {/* Header Tag */}
-                <div className="flex items-center justify-between pb-2 border-b border-slate-300">
-                  <span className="px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-amber-500 text-slate-950">
-                    📄 1ª VIA — PROPOSTA COMERCIAL (VIA DO CLIENTE)
-                  </span>
-                  <span className="text-xs font-mono font-bold text-slate-600">
+              <div className="print-page space-y-3.5 text-slate-900 pb-6 print:pb-0 print:m-0 print:block">
+                {/* Header Tag / Banner da 1ª Via (Ultra Nítido para Impressão) */}
+                <div className="flex items-center justify-between p-2.5 rounded-xl border-2 border-slate-950 bg-amber-400 text-slate-950 print:bg-amber-400 print:border-black print:text-black shadow-sm">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-1 rounded-lg text-xs font-black uppercase tracking-wider bg-slate-950 text-white shadow-sm print:bg-black print:text-white">
+                      📄 1ª VIA — VIA DO CLIENTE
+                    </span>
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-950 print:text-black">
+                      Proposta Comercial de Impressão 3D
+                    </span>
+                  </div>
+                  <span className="text-xs font-mono font-black text-slate-950 bg-white px-2.5 py-1 rounded-lg border-2 border-slate-950 print:border-black">
                     Proposta Nº {quoteNumber}
                   </span>
                 </div>
@@ -1084,14 +1089,19 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
                 FOLHA 2: 2ª VIA — CONTROLE DE PRODUÇÃO & OFICINA 3D (VIA DA LOJA)
                =================================================================== */}
             {(previewTab === 'both' || previewTab === 'store') && (
-              <div className={`space-y-5 text-slate-800 pt-8 ${previewTab === 'both' ? 'border-t-2 border-dashed border-slate-300 page-break' : ''}`}>
-                {/* Header Tag */}
-                <div className="flex items-center justify-between pb-2 border-b border-slate-300">
-                  <span className="px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-slate-900 text-amber-400">
-                    🛠️ 2ª VIA — CONTROLE DE PRODUÇÃO & OFICINA 3D (VIA DA LOJA)
-                  </span>
-                  <span className="text-xs font-mono font-bold text-slate-600">
-                    Ordem de Produção #{quoteNumber.replace('ORC-', 'OP-')}
+              <div className={`print-page space-y-3.5 text-slate-900 pt-6 print:pt-0 print:m-0 print:block ${previewTab === 'both' ? 'border-t-2 border-dashed border-slate-300 page-break' : ''}`}>
+                {/* Header Tag / Banner da 2ª Via (Ultra Nítido para Impressão) */}
+                <div className="flex items-center justify-between p-2.5 rounded-xl border-2 border-slate-950 bg-slate-900 text-amber-300 print:bg-slate-900 print:border-black print:text-white shadow-sm">
+                  <div className="flex items-center gap-2">
+                    <span className="px-3 py-1 rounded-lg text-xs font-black uppercase tracking-wider bg-amber-400 text-slate-950 shadow-sm print:bg-white print:text-black font-black">
+                      🛠️ 2ª VIA — VIA DA LOJA / OFICINA 3D
+                    </span>
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-200 print:text-white">
+                      Ordem de Produção Técnica & Checklist Maker
+                    </span>
+                  </div>
+                  <span className="text-xs font-mono font-black text-amber-300 bg-slate-950 px-3 py-1 rounded-lg border-2 border-amber-400/60 print:border-white print:text-white">
+                    OP #{quoteNumber.replace('ORC-', 'OP-')}
                   </span>
                 </div>
 

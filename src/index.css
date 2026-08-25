@@ -88,19 +88,49 @@ input[type="range"]::-webkit-slider-thumb {
     margin: 8mm 10mm;
   }
 
-  body {
-    background: white !important;
-    color: #0f172a !important;
-    font-size: 11pt !important;
+  *, *::before, *::after {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
   }
 
-  header, nav, aside, .no-print, [data-no-print="true"] {
+  html, body, #root, main, .app-container {
+    background: white !important;
+    color: #0f172a !important;
+    font-size: 10.5pt !important;
+    overflow: visible !important;
+    height: auto !important;
+    min-height: auto !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    display: block !important;
+  }
+
+  header, nav, aside, footer, .no-print, [data-no-print="true"] {
     display: none !important;
+    height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .print-page {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: block !important;
   }
 
   .page-break {
     page-break-before: always !important;
     break-before: page !important;
+    margin-top: 0 !important;
+    padding-top: 0 !important;
   }
 
   .print-only {
