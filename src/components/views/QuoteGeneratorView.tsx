@@ -110,6 +110,17 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [previewTab, setPreviewTab] = useState<'both' | 'client' | 'store'>('both');
 
+  // Fechar modal de visualização ao pressionar a tecla ESC
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isPreviewOpen) {
+        setIsPreviewOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isPreviewOpen]);
+
   const showToast = (msg: string) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(null), 3500);
@@ -876,10 +887,24 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
           FULL PREVIEW MODAL & PRINT VIEW (DUAS FOLHAS / 2 VIAS FORMATADAS)
          ========================================================================= */}
       {isPreviewOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/85 backdrop-blur-sm overflow-y-auto print:static print:bg-white print:p-0 print:overflow-visible print:z-auto print:block print:w-full">
+        <div 
+          onClick={(e) => { if (e.target === e.currentTarget) setIsPreviewOpen(false); }}
+          className="fixed inset-0 z-50 flex items-start justify-center p-2 sm:p-4 bg-black/85 backdrop-blur-sm overflow-y-auto print:static print:bg-white print:p-0 print:overflow-visible print:z-auto print:block print:w-full"
+        >
+          {/* Floating Close Button in corner (Always accessible regardless of scroll) */}
+          <button
+            type="button"
+            onClick={() => setIsPreviewOpen(false)}
+            title="Fechar Visualização (ESC)"
+            className="fixed top-4 right-4 z-[100] px-4 py-2 rounded-full bg-slate-900/90 hover:bg-rose-600 text-white shadow-2xl transition-all border border-white/20 cursor-pointer no-print flex items-center gap-1.5"
+          >
+            <X className="w-4 h-4 stroke-[3]" />
+            <span className="text-xs font-bold font-mono">Fechar (ESC)</span>
+          </button>
+
           <div className="bg-white text-slate-900 rounded-3xl max-w-4xl w-full p-6 sm:p-8 shadow-2xl relative my-6 print:p-0 print:m-0 print:shadow-none print:max-w-none print:w-full print:rounded-none print:border-none">
-            {/* Header Close & Print Buttons */}
-            <div className="flex flex-wrap items-center justify-between pb-4 mb-6 border-b border-slate-200 gap-3 no-print">
+            {/* Header Close & Print Buttons (Sticky at top of modal) */}
+            <div className="sticky -top-6 sm:-top-8 z-30 bg-white/95 backdrop-blur-md pt-2 pb-4 mb-6 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 no-print rounded-t-3xl">
               <div>
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
                   Pré-visualização do Documento A4
@@ -932,9 +957,11 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsPreviewOpen(false)}
-                  className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+                  className="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  title="Fechar (ESC)"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="w-4 h-4 stroke-[3]" />
+                  <span>Fechar</span>
                 </button>
               </div>
             </div>
@@ -1233,6 +1260,31 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
                 </p>
               </div>
             )}
+
+            {/* Bottom Footer Bar with Print & Close Buttons */}
+            <div className="mt-8 pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 no-print">
+              <span className="text-xs text-slate-500">
+                Dica: Pressione <kbd className="px-2 py-0.5 rounded bg-slate-100 border border-slate-300 text-[11px] font-mono font-bold text-slate-800">ESC</kbd> ou clique em Fechar para retornar.
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-2 cursor-pointer shadow-md"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>Imprimir / Salvar PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsPreviewOpen(false)}
+                  className="px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <X className="w-4 h-4 stroke-[2.5]" />
+                  <span>Fechar Visualização</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
