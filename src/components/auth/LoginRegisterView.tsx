@@ -17,7 +17,9 @@ import {
   RotateCcw,
   Database,
   Cloud,
-  AlertCircle
+  AlertCircle,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 import { UserProfile } from '../../types';
 import { UserAuthSession, StorageService } from '../../services/storageService';
@@ -73,6 +75,7 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
   // Login Form
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
 
   // Onboarding Form
@@ -80,6 +83,7 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
   const [userName, setUserName] = useState('');
   const [userEmail, setUserEmail] = useState('');
   const [userPassword, setUserPassword] = useState('');
+  const [showRegisterPassword, setShowRegisterPassword] = useState(false);
 
   // Store data for onboarding
   const [storeName, setStoreName] = useState('');
@@ -96,6 +100,23 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
     setToastMsg(msg);
     setToastType(type);
     setTimeout(() => setToastMsg(null), 4500);
+  };
+
+  const handleStep1Submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!userName.trim()) {
+      showToast('Por favor, informe seu nome de operador.', 'warning');
+      return;
+    }
+    if (!userEmail.trim() || !isValidEmail(userEmail)) {
+      showToast('Por favor, informe um e-mail válido (ex: seu-nome@exemplo.com).', 'warning');
+      return;
+    }
+    if (!userPassword || userPassword.length < 6) {
+      showToast('A senha deve conter no mínimo 6 caracteres.', 'warning');
+      return;
+    }
+    setStep(2);
   };
 
   const resolveLicenseSession = (
@@ -323,7 +344,18 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
           showToast(friendlyMessage, 'error');
           setLoading(false);
           return;
-        } else if (data.user) {
+        }
+
+        // Supabase behavior: when user already exists, identities is returned as empty array []
+        if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          showToast('Este e-mail já está cadastrado no sistema! Acesse a aba "Já Tenho Conta (Entrar)" para fazer login.', 'warning');
+          setAuthMode('login');
+          setLoginEmail(userEmail.trim());
+          setLoading(false);
+          return;
+        }
+
+        if (data.user) {
           // Upsert profile in Supabase
           await supabase.from('profiles').upsert({
             id: data.user.id,
@@ -457,7 +489,7 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
         {authMode === 'onboarding' && (
           <div>
             {step === 1 && (
-              <form onSubmit={(e) => { e.preventDefault(); if (userName && userEmail) setStep(2); else showToast('Preencha nome e e-mail'); }} className="space-y-4">
+              <form onSubmit={handleStep1Submit} className="space-y-4">
                 <div className="space-y-3 text-xs">
                   <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs space-y-1">
                     <strong className="block font-bold">Passo 1 de 2: Seus Dados de Acesso</strong>
@@ -494,16 +526,27 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
 
                   <div>
                     <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">Senha * (mínimo 6 caracteres)</label>
-                    <input
-                      type="password"
-                      required
-                      minLength={6}
-                      maxLength={50}
-                      value={userPassword}
-                      onChange={(e) => setUserPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className="w-full px-3 py-2.5 text-xs rounded-xl bg-[#1e293b] border border-slate-700 text-white focus:outline-none focus:border-amber-500"
-                    />
+                    <div className="relative">
+                      <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                      <input
+                        type={showRegisterPassword ? "text" : "password"}
+                        required
+                        minLength={6}
+                        maxLength={50}
+                        value={userPassword}
+                        onChange={(e) => setUserPassword(e.target.value)}
+                        placeholder="••••••••"
+                        className="w-full pl-9 pr-10 py-2.5 text-xs rounded-xl bg-[#1e293b] border border-slate-700 text-white focus:outline-none focus:border-amber-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowRegisterPassword(!showRegisterPassword)}
+                        className="absolute right-3 top-2.5 text-slate-400 hover:text-white p-0.5 rounded cursor-pointer"
+                        title={showRegisterPassword ? "Ocultar senha" : "Ver senha"}
+                      >
+                        {showRegisterPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -656,14 +699,22 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
                 <div className="relative">
                   <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                   <input
-                    type="password"
+                    type={showLoginPassword ? "text" : "password"}
                     required
                     maxLength={50}
                     value={loginPassword}
                     onChange={(e) => setLoginPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full pl-9 pr-3 py-2.5 text-xs rounded-xl bg-[#1e293b] border border-slate-700 text-white focus:outline-none focus:border-amber-500"
+                    className="w-full pl-9 pr-10 py-2.5 text-xs rounded-xl bg-[#1e293b] border border-slate-700 text-white focus:outline-none focus:border-amber-500"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowLoginPassword(!showLoginPassword)}
+                    className="absolute right-3 top-2.5 text-slate-400 hover:text-white p-0.5 rounded cursor-pointer"
+                    title={showLoginPassword ? "Ocultar senha" : "Ver senha"}
+                  >
+                    {showLoginPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
                 </div>
               </div>
 
