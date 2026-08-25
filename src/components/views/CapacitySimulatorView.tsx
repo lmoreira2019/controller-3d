@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Clock, 
   Layers, 
@@ -16,9 +16,13 @@ import {
   Sliders,
   HelpCircle,
   Award,
-  Crown
+  Crown,
+  Search,
+  RotateCcw
 } from 'lucide-react';
 import { StorageService } from '../../services/storageService';
+import { DbService } from '../../services/dbService';
+import { ProductItemData } from '../../types';
 import { DemoUpgradeModal } from '../common/DemoUpgradeModal';
 
 interface CapacitySimulatorViewProps {
@@ -28,6 +32,15 @@ interface CapacitySimulatorViewProps {
 export const CapacitySimulatorView: React.FC<CapacitySimulatorViewProps> = ({ isDark }) => {
   const isDemo = StorageService.isDemoMode();
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
+
+  // Registered Catalog Products
+  const [registeredProducts, setRegisteredProducts] = useState<ProductItemData[]>([]);
+  const [selectedCatalogId, setSelectedCatalogId] = useState('');
+
+  useEffect(() => {
+    DbService.getProducts().then(setRegisteredProducts).catch(console.error);
+  }, []);
+
   // Machine & Workshop Routine Settings
   const [hoursPerDay, setHoursPerDay] = useState<number>(24); // 24 horas por dia
   const [daysPerMonth, setDaysPerMonth] = useState<number>(30); // 30 dias no mês
@@ -42,6 +55,19 @@ export const CapacitySimulatorView: React.FC<CapacitySimulatorViewProps> = ({ is
   const [energyCostHour, setEnergyCostHour] = useState<number | string>(0.11); // R$ 0,11/hora (120W)
   const [packagingCost, setPackagingCost] = useState<number | string>(0); // Embalagem
   const [salePriceUnit, setSalePriceUnit] = useState<number | string>(''); // Preço de venda unitário
+
+  const handleSelectProduct = (productId: string) => {
+    setSelectedCatalogId(productId);
+    if (!productId) return;
+    const prod = registeredProducts.find(p => p.id === productId);
+    if (prod) {
+      setProductName(prod.name);
+      setPrintTimeHours(prod.timeHours || '');
+      setWeightGrams(prod.weightGrams || '');
+      setSalePriceUnit(prod.priceB2C || prod.priceB2B || '');
+      setPackagingCost(prod.accessoryCost || 0);
+    }
+  };
 
   // Preset models for 1-click comparison
   const presetModels = [
@@ -269,6 +295,28 @@ export const CapacitySimulatorView: React.FC<CapacitySimulatorViewProps> = ({ is
             <Sliders className="w-4 h-4" />
             <span>1. Parâmetros de Produção & Peça</span>
           </h2>
+
+          {/* Quick Picker from Registered Catalog */}
+          {registeredProducts.length > 0 && (
+            <div className="p-3 rounded-xl bg-[#1e293b]/70 border border-slate-700/80 space-y-1 text-xs">
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1">
+                <Search className="w-3 h-3" />
+                <span>Puxar dos Meus Produtos Cadastrados</span>
+              </label>
+              <select
+                value={selectedCatalogId}
+                onChange={(e) => handleSelectProduct(e.target.value)}
+                className={`w-full px-2.5 py-1.5 rounded-lg border text-xs ${isDark ? 'bg-[#0f172a] border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'}`}
+              >
+                <option value="">Selecione um produto cadastrado...</option>
+                {registeredProducts.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.timeHours}h • {p.weightGrams}g • R$ {p.priceB2C?.toFixed(2) || '0.00'})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div className="space-y-3.5 text-xs">
             <div>

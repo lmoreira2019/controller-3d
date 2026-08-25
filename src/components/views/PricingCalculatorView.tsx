@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Calculator, 
   Layers, 
@@ -21,9 +21,12 @@ import {
   FileText,
   Store,
   Tag,
-  Sliders
+  Sliders,
+  Search,
+  Package
 } from 'lucide-react';
-import { PricingCalculatorForm, PricingCalculationResult } from '../../types';
+import { PricingCalculatorForm, PricingCalculationResult, ProductItemData, FilamentSupplyItem, PackagingSupplyItem } from '../../types';
+import { DbService } from '../../services/dbService';
 
 interface PricingCalculatorViewProps {
   isDark: boolean;
@@ -38,7 +41,22 @@ export const PricingCalculatorView: React.FC<PricingCalculatorViewProps> = ({
   onRegisterSale,
   onOpenQuoteWithItem,
 }) => {
+  // Registered Resources from Database / Storage
+  const [registeredProducts, setRegisteredProducts] = useState<ProductItemData[]>([]);
+  const [registeredFilaments, setRegisteredFilaments] = useState<FilamentSupplyItem[]>([]);
+  const [registeredPackagings, setRegisteredPackagings] = useState<PackagingSupplyItem[]>([]);
+
+  useEffect(() => {
+    DbService.getProducts().then(setRegisteredProducts).catch(console.error);
+    DbService.getFilaments().then(setRegisteredFilaments).catch(console.error);
+    DbService.getPackaging().then(setRegisteredPackagings).catch(console.error);
+  }, []);
+
   // Input Form State (100% Limpo por Padrão)
+  const [selectedProductId, setSelectedProductId] = useState('');
+  const [selectedFilamentId, setSelectedFilamentId] = useState('');
+  const [selectedPackagingId, setSelectedPackagingId] = useState('');
+
   const [itemName, setItemName] = useState('');
   const [filamentType, setFilamentType] = useState('PLA');
   const [filamentPriceKg, setFilamentPriceKg] = useState<number | string>(90.00); // R$ 90,00 por kg (R$ 0,09/g)
@@ -59,6 +77,42 @@ export const PricingCalculatorView: React.FC<PricingCalculatorViewProps> = ({
   const [marketplaceFeePercent, setMarketplaceFeePercent] = useState<number | string>(14); // Shopee: 14% padrão
   const [marketplaceFixedFee, setMarketplaceFixedFee] = useState<number | string>(4.00); // Shopee: R$ 4,00 taxa fixa
   const [marketplaceCustomPrice, setMarketplaceCustomPrice] = useState<number | string>(''); // Preço personalizado de anúncio
+
+  const handleSelectProduct = (productId: string) => {
+    setSelectedProductId(productId);
+    if (!productId) return;
+    const prod = registeredProducts.find(p => p.id === productId);
+    if (prod) {
+      setItemName(prod.name);
+      setPrintWeightGrams(prod.weightGrams || '');
+      setPrintTimeHours(prod.timeHours || '');
+      setFilamentType(prod.filamentType || 'PLA');
+      setPackagingCost(prod.accessoryCost || 0);
+      triggerToast(`Peça "${prod.name}" carregada do Catálogo!`);
+    }
+  };
+
+  const handleSelectFilament = (filId: string) => {
+    setSelectedFilamentId(filId);
+    if (!filId) return;
+    const fil = registeredFilaments.find(f => f.id === filId);
+    if (fil) {
+      setFilamentType(`${fil.brand} ${fil.materialType} (${fil.colorName})`);
+      const priceKg = fil.costPerGram ? fil.costPerGram * 1000 : (fil.pricePaid || 90);
+      setFilamentPriceKg(priceKg);
+      triggerToast(`Filamento "${fil.materialType} - ${fil.brand}" carregado! (R$ ${priceKg.toFixed(2)}/kg)`);
+    }
+  };
+
+  const handleSelectPackaging = (pkgId: string) => {
+    setSelectedPackagingId(pkgId);
+    if (!pkgId) return;
+    const pkg = registeredPackagings.find(p => p.id === pkgId);
+    if (pkg) {
+      setPackagingCost(pkg.unitCost || 0);
+      triggerToast(`Embalagem "${pkg.name}" carregada! (R$ ${pkg.unitCost.toFixed(2)})`);
+    }
+  };
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -304,6 +358,72 @@ export const PricingCalculatorView: React.FC<PricingCalculatorViewProps> = ({
             </h2>
             <span className="text-[10px] text-slate-400 font-mono">Impressora FDM 3D</span>
           </div>
+
+          {/* Quick Resource Pickers from Registered Catalog / Supplies */}
+          {(registeredProducts.length > 0 || registeredFilaments.length > 0 || registeredPackagings.length > 0) && (
+            <div className="p-3 rounded-xl bg-[#1e293b]/70 border border-slate-700/80 space-y-2 text-xs">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-400 block flex items-center gap-1">
+                <Search className="w-3 h-3" />
+                <span>Puxar de Itens Cadastrados (Opcional)</span>
+              </span>
+
+              {registeredProducts.length > 0 && (
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-0.5">📦 Produto do Catálogo:</label>
+                  <select
+                    value={selectedProductId}
+                    onChange={(e) => handleSelectProduct(e.target.value)}
+                    className={`w-full px-2.5 py-1.5 rounded-lg border text-xs ${isDark ? 'bg-[#0f172a] border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'}`}
+                  >
+                    <option value="">Selecione um produto cadastrado...</option>
+                    {registeredProducts.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.weightGrams}g • {p.timeHours}h • R$ {p.priceB2C?.toFixed(2) || '0.00'})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2">
+                {registeredFilaments.length > 0 && (
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-0.5">🧵 Filamento:</label>
+                    <select
+                      value={selectedFilamentId}
+                      onChange={(e) => handleSelectFilament(e.target.value)}
+                      className={`w-full px-2 py-1.5 rounded-lg border text-[11px] ${isDark ? 'bg-[#0f172a] border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'}`}
+                    >
+                      <option value="">Filamento do Estoque...</option>
+                      {registeredFilaments.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.materialType} - {f.brand} ({f.colorName}) (R$ {(f.costPerGram ? f.costPerGram * 1000 : f.pricePaid).toFixed(2)}/kg)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {registeredPackagings.length > 0 && (
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-0.5">📦 Embalagem:</label>
+                    <select
+                      value={selectedPackagingId}
+                      onChange={(e) => handleSelectPackaging(e.target.value)}
+                      className={`w-full px-2 py-1.5 rounded-lg border text-[11px] ${isDark ? 'bg-[#0f172a] border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'}`}
+                    >
+                      <option value="">Embalagem cadastrada...</option>
+                      {registeredPackagings.map((pkg) => (
+                        <option key={pkg.id} value={pkg.id}>
+                          {pkg.name} (R$ {pkg.unitCost?.toFixed(2)})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Inputs */}
           <div className="space-y-3 text-xs">

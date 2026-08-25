@@ -25,7 +25,7 @@ import {
   Wrench,
   CheckSquare
 } from 'lucide-react';
-import { QuoteData, QuoteItemData, UserProfile, ProductItemData, ClientData } from '../../types';
+import { QuoteData, QuoteItemData, UserProfile, ProductItemData, ClientData, PackagingSupplyItem } from '../../types';
 import { DbService } from '../../services/dbService';
 import { StorageService } from '../../services/storageService';
 import { DemoUpgradeModal } from '../common/DemoUpgradeModal';
@@ -46,10 +46,12 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
   const [registeredClients, setRegisteredClients] = useState<ClientData[]>([]);
   const [registeredProducts, setRegisteredProducts] = useState<ProductItemData[]>([]);
+  const [registeredPackagings, setRegisteredPackagings] = useState<PackagingSupplyItem[]>([]);
 
   useEffect(() => {
     DbService.getClients().then(setRegisteredClients).catch(console.error);
     DbService.getProducts().then(setRegisteredProducts).catch(console.error);
+    DbService.getPackaging().then(setRegisteredPackagings).catch(console.error);
   }, []);
 
   // Store Settings (Editable in header)
@@ -194,9 +196,14 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
   };
 
   const handleSendWhatsApp = () => {
+    if (items.length === 0) {
+      showToast('Adicione pelo menos 1 item ao orçamento antes de enviar pelo WhatsApp.');
+      return;
+    }
+
     const message = `📋 *ORÇAMENTO DE IMPRESSÃO 3D - ${storeName}*\n` +
       `🔢 Proposta Nº: *${quoteNumber}*\n` +
-      `👤 Cliente: *${clientName}*\n` +
+      `👤 Cliente: *${clientName || 'Cliente'}*\n` +
       `📅 Previsão de Entrega: *${estimatedDeliveryDate}*\n\n` +
       `📦 *ITENS DO PEDIDO:*\n` +
       items.map((it, idx) => `${idx + 1}. ${it.quantity}x ${it.description} (${it.filamentType}) - ${formatBRL(it.totalPrice)}`).join('\n') +
@@ -209,7 +216,7 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
       `• Opção: ${paymentType === 'entry_50_50' ? '50% de Entrada + 50% na Entrega' : paymentType === 'full_advance' ? '100% Antecipado' : 'A Combinar'}\n` +
       `• 🟢 *Valor da Entrada (${downPaymentPercentage}%): ${formatBRL(downPaymentAmount)}*\n` +
       `• ⏳ *Restante na Entrega: ${formatBRL(remainingAmount)}*\n` +
-      `• Chave Pix: ${pixKey}\n\n` +
+      (pixKey ? `• Chave Pix: *${pixKey}*\n\n` : '\n') +
       `_Qualquer dúvida estamos à disposição!_`;
 
     const encoded = encodeURIComponent(message);
@@ -759,7 +766,28 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
               {/* Frete e Descontos */}
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <div>
-                  <label className="block text-[10px] font-bold text-slate-400 mb-1">Frete / Entrega (R$)</label>
+                  <div className="flex justify-between items-center mb-1">
+                    <label className="block text-[10px] font-bold text-slate-400">Frete / Embalagem</label>
+                    {registeredPackagings.length > 0 && (
+                      <select
+                        onChange={(e) => {
+                          const found = registeredPackagings.find(p => p.id === e.target.value);
+                          if (found) {
+                            setFreightCost(found.unitCost);
+                            showToast(`Embalagem "${found.name}" aplicada (+R$ ${found.unitCost.toFixed(2)})`);
+                          }
+                        }}
+                        className={`text-[9px] px-1 py-0.5 rounded border ${isDark ? 'bg-[#0f172a] border-slate-700 text-cyan-400' : 'bg-white border-slate-200 text-slate-700'}`}
+                      >
+                        <option value="">+ Embalagem...</option>
+                        {registeredPackagings.map(pkg => (
+                          <option key={pkg.id} value={pkg.id}>
+                            {pkg.name} (R$ {pkg.unitCost?.toFixed(2)})
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
                   <input
                     type="number"
                     step="0.50"
@@ -848,8 +876,8 @@ export const QuoteGeneratorView: React.FC<QuoteGeneratorViewProps> = ({
           FULL PREVIEW MODAL & PRINT VIEW (DUAS FOLHAS / 2 VIAS FORMATADAS)
          ========================================================================= */}
       {isPreviewOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/85 backdrop-blur-sm overflow-y-auto">
-          <div className="bg-white text-slate-900 rounded-3xl max-w-4xl w-full p-6 sm:p-8 shadow-2xl relative my-6 print:p-0 print:m-0 print:shadow-none print:max-w-none print:w-full print:rounded-none">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/85 backdrop-blur-sm overflow-y-auto print:static print:bg-white print:p-0 print:overflow-visible print:z-auto print:block print:w-full">
+          <div className="bg-white text-slate-900 rounded-3xl max-w-4xl w-full p-6 sm:p-8 shadow-2xl relative my-6 print:p-0 print:m-0 print:shadow-none print:max-w-none print:w-full print:rounded-none print:border-none">
             {/* Header Close & Print Buttons */}
             <div className="flex flex-wrap items-center justify-between pb-4 mb-6 border-b border-slate-200 gap-3 no-print">
               <div>

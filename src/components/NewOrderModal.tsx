@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
-import { ShoppingCart, X, Check, DollarSign, Box, Users, Calendar } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { ShoppingCart, X, Check, DollarSign, Box, Users, Calendar, Search } from 'lucide-react';
+import { DbService } from '../services/dbService';
+import { ClientData, ProductItemData } from '../types';
 
 interface NewOrderModalProps {
   isOpen: boolean;
@@ -14,27 +16,83 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
   onSaveOrder,
   isDark,
 }) => {
-  if (!isOpen) return null;
+  const [registeredClients, setRegisteredClients] = useState<ClientData[]>([]);
+  const [registeredProducts, setRegisteredProducts] = useState<ProductItemData[]>([]);
 
-  const [client, setClient] = useState('Studio Criativo Tech');
-  const [item, setItem] = useState('Vaso Espiral');
-  const [priceType, setPriceType] = useState<'B2C' | 'B2B'>('B2B');
-  const [quantity, setQuantity] = useState(5);
-  const [unitPrice, setUnitPrice] = useState(16.06);
+  useEffect(() => {
+    if (isOpen) {
+      DbService.getClients().then(setRegisteredClients).catch(console.error);
+      DbService.getProducts().then(setRegisteredProducts).catch(console.error);
+    }
+  }, [isOpen]);
+
+  const [selectedClientId, setSelectedClientId] = useState('');
+  const [client, setClient] = useState('');
+  const [selectedProductId, setSelectedProductId] = useState('');
+  const [item, setItem] = useState('');
+  const [priceType, setPriceType] = useState<'B2C' | 'B2B'>('B2C');
+  const [quantity, setQuantity] = useState(1);
+  const [unitPrice, setUnitPrice] = useState<number | string>('');
   const [status, setStatus] = useState('Imprimindo');
   const [payment, setPayment] = useState('Pix (Confirmado)');
 
-  const totalPrice = (unitPrice * quantity).toFixed(2).replace('.', ',');
+  const numUnitPrice = typeof unitPrice === 'number' ? unitPrice : parseFloat(unitPrice) || 0;
+  const totalPrice = (numUnitPrice * quantity).toFixed(2).replace('.', ',');
+
+  const handleSelectClient = (clientId: string) => {
+    setSelectedClientId(clientId);
+    if (!clientId) {
+      setClient('');
+      return;
+    }
+    const found = registeredClients.find(c => c.id === clientId);
+    if (found) {
+      setClient(found.name);
+    }
+  };
+
+  const handleSelectProduct = (productId: string) => {
+    setSelectedProductId(productId);
+    if (!productId) {
+      setItem('');
+      setUnitPrice('');
+      return;
+    }
+    const found = registeredProducts.find(p => p.id === productId);
+    if (found) {
+      setItem(found.name);
+      setUnitPrice(priceType === 'B2B' ? (found.priceB2B || found.cost * 3) : (found.priceB2C || found.cost * 6));
+    }
+  };
+
+  const handleChangePriceType = (newType: 'B2B' | 'B2C') => {
+    setPriceType(newType);
+    if (selectedProductId) {
+      const found = registeredProducts.find(p => p.id === selectedProductId);
+      if (found) {
+        setUnitPrice(newType === 'B2B' ? (found.priceB2B || found.cost * 3) : (found.priceB2C || found.cost * 6));
+      }
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!client.trim()) {
+      alert('Informe o nome do cliente.');
+      return;
+    }
+    if (!item.trim()) {
+      alert('Informe o nome da peça/modelo.');
+      return;
+    }
+
     onSaveOrder({
       id: `#VND-${Math.floor(1000 + Math.random() * 9000)}`,
-      client,
-      item: `${quantity}x ${item} (${priceType})`,
-      filament: 'PLA Bambu Verde',
-      grams: `${quantity * 40}g`,
-      printHours: `${(quantity * 1.5).toFixed(1)}h`,
+      client: client.trim(),
+      item: `${quantity}x ${item.trim()} (${priceType})`,
+      filament: 'PLA',
+      grams: `${quantity * 50}g`,
+      printHours: `${(quantity * 2).toFixed(1)}h`,
       value: `R$ ${totalPrice}`,
       status,
       date: 'Hoje, agora',
@@ -42,6 +100,8 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
     });
     onClose();
   };
+
+  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
@@ -61,47 +121,107 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
+          {/* Client selector / Input */}
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1">
-              Cliente
-            </label>
-            <select
-              value={client}
-              onChange={(e) => setClient(e.target.value)}
-              className="w-full px-3 py-2 text-xs rounded-xl bg-[#1e293b] border border-slate-700 text-white focus:outline-none focus:border-amber-500"
-            >
-              <option value="Studio Criativo Tech">Studio Criativo Tech (PJ)</option>
-              <option value="Padaria Central">Padaria Central (PJ)</option>
-              <option value="Engenharia Prototipagem">Engenharia Prototipagem (PJ)</option>
-              <option value="Mariana Presentes 3D">Mariana Presentes 3D (PF)</option>
-              <option value="Lucas Gabriel">Lucas Gabriel (PF)</option>
-            </select>
+            <div className="flex justify-between items-center mb-1">
+              <label className="block text-xs font-semibold text-slate-300">
+                Cliente
+              </label>
+              {registeredClients.length > 0 && (
+                <span className="text-[10px] text-cyan-400 font-mono">
+                  {registeredClients.length} cadastrados
+                </span>
+              )}
+            </div>
+
+            {registeredClients.length > 0 ? (
+              <div className="space-y-1.5">
+                <select
+                  value={selectedClientId}
+                  onChange={(e) => handleSelectClient(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-[#1e293b] border border-slate-700 text-white focus:outline-none focus:border-amber-500"
+                >
+                  <option value="">Selecione um cliente cadastrado ou digite abaixo...</option>
+                  {registeredClients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} {c.phone ? `(${c.phone})` : ''}
+                    </option>
+                  ))}
+                </select>
+
+                <input
+                  type="text"
+                  placeholder="Ou digite o nome do cliente avulso / balcão..."
+                  value={client}
+                  onChange={(e) => {
+                    setClient(e.target.value);
+                    if (selectedClientId) setSelectedClientId('');
+                  }}
+                  className="w-full px-3 py-1.5 text-xs rounded-xl bg-[#0f172a] border border-slate-700 text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+            ) : (
+              <input
+                type="text"
+                placeholder="Ex: Cliente Balcão / Nome do Comprador"
+                value={client}
+                onChange={(e) => setClient(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl bg-[#1e293b] border border-slate-700 text-white focus:outline-none focus:border-amber-500"
+              />
+            )}
+          </div>
+
+          {/* Product selector / Input */}
+          <div>
+            <div className="flex justify-between items-center mb-1">
+              <label className="block text-xs font-semibold text-slate-300">
+                Modelo 3D / Peça do Pedido
+              </label>
+              {registeredProducts.length > 0 && (
+                <span className="text-[10px] text-cyan-400 font-mono">
+                  {registeredProducts.length} no catálogo
+                </span>
+              )}
+            </div>
+
+            {registeredProducts.length > 0 ? (
+              <div className="space-y-1.5">
+                <select
+                  value={selectedProductId}
+                  onChange={(e) => handleSelectProduct(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-[#1e293b] border border-slate-700 text-white focus:outline-none focus:border-amber-500"
+                >
+                  <option value="">Selecione do catálogo de produtos...</option>
+                  {registeredProducts.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} (R$ {p.priceB2C?.toFixed(2) || '0.00'})
+                    </option>
+                  ))}
+                </select>
+
+                <input
+                  type="text"
+                  placeholder="Ou digite o nome do modelo personalizado..."
+                  value={item}
+                  onChange={(e) => {
+                    setItem(e.target.value);
+                    if (selectedProductId) setSelectedProductId('');
+                  }}
+                  className="w-full px-3 py-1.5 text-xs rounded-xl bg-[#0f172a] border border-slate-700 text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+            ) : (
+              <input
+                type="text"
+                placeholder="Ex: Suporte Articulado / Vaso Decorativo"
+                value={item}
+                onChange={(e) => setItem(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl bg-[#1e293b] border border-slate-700 text-white focus:outline-none focus:border-amber-500"
+              />
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
-                Modelo 3D / Item
-              </label>
-              <select
-                value={item}
-                onChange={(e) => {
-                  setItem(e.target.value);
-                  if (e.target.value === 'Vaso Espiral') setUnitPrice(priceType === 'B2B' ? 16.06 : 32.12);
-                  if (e.target.value === 'Sagrada Familia 70%') setUnitPrice(priceType === 'B2B' ? 35.38 : 70.76);
-                  if (e.target.value === 'Copo café Personalizavel') setUnitPrice(priceType === 'B2B' ? 8.66 : 17.32);
-                  if (e.target.value === 'Chaveiro Gato') setUnitPrice(priceType === 'B2B' ? 7.64 : 15.28);
-                }}
-                className="w-full px-3 py-2 text-xs rounded-xl bg-[#1e293b] border border-slate-700 text-white focus:outline-none focus:border-amber-500"
-              >
-                <option value="Vaso Espiral">Vaso Espiral</option>
-                <option value="Sagrada Familia 70%">Sagrada Família 70%</option>
-                <option value="Copo café Personalizavel">Copo café Personalizável</option>
-                <option value="Chaveiro Gato">Chaveiro Gato (MultiColor)</option>
-                <option value="Suporte Notebook Articulado">Suporte Notebook</option>
-              </select>
-            </div>
-
             <div>
               <label className="block text-xs font-semibold text-slate-300 mb-1">
                 Tabela de Preço
@@ -109,11 +229,8 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
               <div className="flex bg-[#1e293b] p-1 rounded-xl border border-slate-700">
                 <button
                   type="button"
-                  onClick={() => {
-                    setPriceType('B2B');
-                    setUnitPrice(16.06);
-                  }}
-                  className={`flex-1 py-1 text-xs font-bold rounded-lg transition-all ${
+                  onClick={() => handleChangePriceType('B2B')}
+                  className={`flex-1 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${
                     priceType === 'B2B' ? 'bg-amber-500 text-slate-950 shadow-sm' : 'text-slate-400'
                   }`}
                 >
@@ -121,17 +238,29 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setPriceType('B2C');
-                    setUnitPrice(32.12);
-                  }}
-                  className={`flex-1 py-1 text-xs font-bold rounded-lg transition-all ${
+                  onClick={() => handleChangePriceType('B2C')}
+                  className={`flex-1 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${
                     priceType === 'B2C' ? 'bg-amber-500 text-slate-950 shadow-sm' : 'text-slate-400'
                   }`}
                 >
                   B2C (Varejo)
                 </button>
               </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1">
+                Preço Unitário (R$)
+              </label>
+              <input
+                type="number"
+                step="0.5"
+                min="0"
+                placeholder="0,00"
+                value={unitPrice}
+                onChange={(e) => setUnitPrice(e.target.value === '' ? '' : parseFloat(e.target.value) || 0)}
+                className="w-full px-3 py-2 text-xs font-mono font-bold rounded-xl bg-[#1e293b] border border-slate-700 text-emerald-400 focus:outline-none focus:border-amber-500"
+              />
             </div>
           </div>
 
