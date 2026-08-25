@@ -441,6 +441,35 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
     onLoginSuccess(defaultLocalUser, session);
   };
 
+  const handleMasterDirectAccess = () => {
+    const masterUser: UserProfile = {
+      ...currentUser,
+      name: 'Lucas (Criador Master)',
+      email: 'lucas@controller3d.com',
+      storeName: 'Ramaju 3D Tech',
+      isDemo: false,
+      licenseType: 'Vitalícia Pro',
+      role: 'Criador & Administrador Master',
+    };
+
+    const session: UserAuthSession = {
+      isAuthenticated: true,
+      email: 'lucas@controller3d.com',
+      name: 'Lucas (Criador Master)',
+      licenseKey: 'CTR-3D-CREATOR-MASTER',
+      licenseType: 'Vitalícia Pro',
+      licenseActivatedAt: new Date().toLocaleDateString('pt-BR'),
+      licenseExpiresAt: 'Ilimitado (Vitalício)',
+      rememberMe: true,
+      isDemo: false,
+      isAdmin: true,
+    };
+
+    StorageService.saveAuthSession(session);
+    showToast('👑 Acesso Master autenticado com sucesso!', 'success');
+    onLoginSuccess(masterUser, session);
+  };
+
   return (
     <div className="min-h-screen w-full bg-[#0b0f17] text-slate-100 flex items-center justify-center p-4 font-sans select-none relative overflow-hidden">
       {/* Background ambient lighting */}
@@ -787,6 +816,14 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
                 className="w-full py-2.5 rounded-xl bg-slate-800/60 hover:bg-slate-800 text-slate-300 text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-2 border border-slate-700/60"
               >
                 <span>⚡ Acessar Modo Convidado / Offline</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleMasterDirectAccess}
+                className="w-full py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 text-[11px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 border border-amber-500/30"
+              >
+                <span>👑 Acesso Direto Master (Lucas)</span>
               </button>
             </div>
           </form>
