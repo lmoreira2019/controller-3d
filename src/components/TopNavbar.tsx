@@ -49,7 +49,6 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
     { key: 'clients', label: '👥 Clientes' },
     { key: 'sales', label: '📑 Pedidos' },
     { key: 'quotes', label: '📄 Orçamentos' },
-    { key: 'supplies', label: '🧵 Insumos' },
     { key: 'capacity', label: '⏱️ Projeção 24h' },
     { key: 'reports', label: '📊 Relatórios' },
     { key: 'profile', label: '⚙️ Minha Loja' },

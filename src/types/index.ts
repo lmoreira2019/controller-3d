@@ -317,7 +317,6 @@ export type TabKey =
   | 'sales'
   | 'quotes'
   | 'reports'
-  | 'supplies'
   | 'capacity'
   | 'home'
   | 'downtime'

@@ -13,7 +13,6 @@ import { SalesOrdersView } from './components/views/SalesOrdersView';
 import { DowntimeMaintenanceView } from './components/views/DowntimeMaintenanceView';
 import { ReportsView } from './components/views/ReportsView';
 import { QuoteGeneratorView } from './components/views/QuoteGeneratorView';
-import { SuppliesManagementView } from './components/views/SuppliesManagementView';
 import { ProfileSettingsView } from './components/views/ProfileSettingsView';
 import { CapacitySimulatorView } from './components/views/CapacitySimulatorView';
 import { AdminLicenseManagerView } from './components/admin/AdminLicenseManagerView';
@@ -199,12 +198,6 @@ export const App: React.FC = () => {
             onLogout={handleLogout}
             isDark={isDark}
             onNavigateToQuotes={() => setActiveTab('quotes')}
-          />
-        )}
-
-        {activeTab === 'supplies' && (
-          <SuppliesManagementView
-            isDark={isDark}
           />
         )}
 
