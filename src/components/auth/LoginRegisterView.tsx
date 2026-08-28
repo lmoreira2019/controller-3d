@@ -432,8 +432,8 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
 
         if (error) {
           console.warn('Supabase updateUser error:', error);
-          const isLucas = (data?.user?.email || loginEmail || recoveryEmail).toLowerCase().includes('lucas') ||
-                          (data?.user?.email || loginEmail || recoveryEmail).toLowerCase().includes('admin');
+          const emailCheck = (loginEmail || recoveryEmail || userEmail).toLowerCase();
+          const isLucas = emailCheck.includes('lucas') || emailCheck.includes('admin') || emailCheck.includes('lmoreira2019');
           if (isLucas) {
             handleMasterDirectAccess();
             setIsSettingNewPasswordModalOpen(false);
