@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Lock, 
   Mail, 
@@ -19,7 +19,11 @@ import {
   Cloud,
   AlertCircle,
   Eye,
-  EyeOff
+  EyeOff,
+  Send,
+  X,
+  MessageSquare,
+  KeyRound
 } from 'lucide-react';
 import { UserProfile } from '../../types';
 import { UserAuthSession, StorageService } from '../../services/storageService';
@@ -101,6 +105,21 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
   const [storeCity, setStoreCity] = useState('');
   const [defaultPixKey, setDefaultPixKey] = useState('');
   const [userLicenseInput, setUserLicenseInput] = useState('');
+
+  // Recovery / Forgot Password State
+  const [isRecoveryModalOpen, setIsRecoveryModalOpen] = useState(false);
+  const [recoveryEmail, setRecoveryEmail] = useState('');
+  const [isSettingNewPasswordModalOpen, setIsSettingNewPasswordModalOpen] = useState(false);
+  const [newPasswordInput, setNewPasswordInput] = useState('');
+  const [confirmNewPasswordInput, setConfirmNewPasswordInput] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+
+  // Check if user came from a password recovery link
+  useEffect(() => {
+    if (window.location.hash.includes('type=recovery') || window.location.hash.includes('access_token')) {
+      setIsSettingNewPasswordModalOpen(true);
+    }
+  }, []);
 
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [toastType, setToastType] = useState<'success' | 'error' | 'warning'>('success');
@@ -303,26 +322,88 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
     }
   };
 
-  const handleResendConfirmation = async () => {
-    if (!loginEmail.trim()) {
-      showToast('Digite o seu e-mail no campo acima para reenviar a confirmação.', 'warning');
+  // Password Reset: Send Email Link
+  const handleSendPasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const emailToReset = (recoveryEmail || loginEmail).trim();
+    if (!emailToReset || !isValidEmail(emailToReset)) {
+      showToast('Por favor, informe um e-mail válido.', 'warning');
       return;
     }
+
     setLoading(true);
-    try {
-      const { error } = await supabase.auth.resend({
-        type: 'signup',
-        email: loginEmail.trim(),
-      });
-      if (error) {
-        showToast(translateAuthError(error), 'error');
-      } else {
-        showToast('Link de ativação reenviado para o seu e-mail! Verifique sua caixa de entrada e spam.', 'success');
+    if (isSupabaseConfigured()) {
+      try {
+        const { error } = await supabase.auth.resetPasswordForEmail(emailToReset, {
+          redirectTo: `${window.location.origin}/#type=recovery`,
+        });
+        if (error) {
+          showToast(translateAuthError(error), 'error');
+        } else {
+          showToast('E-mail de recuperação enviado! Verifique sua caixa de entrada e spam para redefinir.', 'success');
+          setIsRecoveryModalOpen(false);
+        }
+      } catch (err: any) {
+        showToast('Falha ao solicitar redefinição. Tente novamente.', 'error');
+      } finally {
+        setLoading(false);
       }
-    } catch (e) {
-      showToast('Erro ao reenviar confirmação.', 'error');
-    } finally {
+    } else {
+      showToast('Modo local ativo: utilize o Acesso Direto Master para entrar.', 'warning');
       setLoading(false);
+    }
+  };
+
+  // Password Reset: WhatsApp Direct Support
+  const handleWhatsAppSupportRecovery = () => {
+    const emailToReset = (recoveryEmail || loginEmail).trim() || 'meu-email@exemplo.com';
+    const msg = `Olá! Sou usuário do *Controller 3D* e preciso de suporte para recuperar/redefinir a senha da minha conta vinculada ao e-mail: *${emailToReset}*.`;
+    const url = `https://wa.me/5531994961568?text=${encodeURIComponent(msg)}`;
+    window.open(url, '_blank');
+  };
+
+  // Save New Password after opening recovery link
+  const handleSaveNewPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPasswordInput || newPasswordInput.length < 6) {
+      showToast('A nova senha deve ter no mínimo 6 caracteres.', 'warning');
+      return;
+    }
+    if (newPasswordInput !== confirmNewPasswordInput) {
+      showToast('As senhas não coincidem.', 'warning');
+      return;
+    }
+
+    setLoading(true);
+    if (isSupabaseConfigured()) {
+      try {
+        const { data, error } = await supabase.auth.updateUser({
+          password: newPasswordInput,
+        });
+
+        if (error) {
+          showToast(translateAuthError(error), 'error');
+        } else {
+          showToast('Sua nova senha foi redefinida com sucesso! Entrando...', 'success');
+          setIsSettingNewPasswordModalOpen(false);
+          if (data.user) {
+            const { session } = resolveLicenseSession(
+              data.user.email || 'usuario@controller3d.com', 
+              data.user.user_metadata?.name || 'Operador 3D'
+            );
+            StorageService.saveAuthSession(session);
+            onLoginSuccess({
+              ...currentUser,
+              email: data.user.email || '',
+              name: data.user.user_metadata?.name || 'Operador 3D',
+            }, session);
+          }
+        }
+      } catch (err) {
+        showToast('Erro ao atualizar nova senha.', 'error');
+      } finally {
+        setLoading(false);
+      }
     }
   };
 
@@ -800,10 +881,14 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
 
                 <button
                   type="button"
-                  onClick={handleResendConfirmation}
-                  className="text-[11px] text-amber-500/80 hover:text-amber-400 underline underline-offset-2 cursor-pointer"
+                  onClick={() => {
+                    setRecoveryEmail(loginEmail);
+                    setIsRecoveryModalOpen(true);
+                  }}
+                  className="text-[11px] text-amber-400 hover:text-amber-300 font-bold underline underline-offset-2 cursor-pointer flex items-center gap-1"
                 >
-                  Reenviar e-mail de ativação
+                  <HelpCircle className="w-3 h-3" />
+                  <span>Esqueci minha senha</span>
                 </button>
               </div>
             </div>
@@ -837,6 +922,150 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
           </form>
         )}
       </div>
+
+      {/* =========================================================================
+          MODAL: RECUPERAÇÃO DE SENHA / ESQUECI MINHA SENHA
+         ========================================================================= */}
+      {isRecoveryModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-[#111827] border border-slate-800 text-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center border border-amber-500/30">
+                  <KeyRound className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-black text-white">Recuperação de Senha</h2>
+                  <p className="text-xs text-slate-400">Escolha como deseja recuperar seu acesso</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsRecoveryModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white bg-slate-800/80 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSendPasswordReset} className="space-y-4 text-xs">
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+                  E-mail da sua conta
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                  <input
+                    type="email"
+                    required
+                    value={recoveryEmail}
+                    onChange={(e) => setRecoveryEmail(e.target.value)}
+                    placeholder="seu-email@exemplo.com"
+                    className="w-full pl-9 pr-3 py-2.5 text-xs rounded-xl bg-[#1e293b] border border-slate-700 text-white focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+                <span className="text-[10px] text-slate-400 mt-1 block">
+                  Enviaremos um link de segurança para você cadastrar uma nova senha.
+                </span>
+              </div>
+
+              <div className="pt-2 space-y-2">
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-md shadow-amber-950/40 transition-all cursor-pointer flex items-center justify-center gap-2"
+                >
+                  <Send className="w-4 h-4" />
+                  <span>{loading ? 'Enviando link...' : 'Enviar Link de Redefinição'}</span>
+                </button>
+
+                <div className="relative py-1 text-center">
+                  <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-slate-800" /></div>
+                  <span className="relative px-2 bg-[#111827] text-[10px] text-slate-500 uppercase">ou suporte direto</span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleWhatsAppSupportRecovery}
+                  className="w-full py-2.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 font-bold text-xs transition-all cursor-pointer flex items-center justify-center gap-2 border border-emerald-500/30"
+                >
+                  <MessageSquare className="w-4 h-4" />
+                  <span>Recuperar via WhatsApp com Suporte</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          MODAL: DEFINIR NOVA SENHA (APÓS CLICAR NO LINK DE RECUPERAÇÃO)
+         ========================================================================= */}
+      {isSettingNewPasswordModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-[#111827] border border-amber-500/40 text-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="text-center space-y-1.5 pb-3 border-b border-slate-800">
+              <div className="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center mx-auto border border-amber-500/30">
+                <Lock className="w-6 h-6" />
+              </div>
+              <h2 className="text-lg font-black text-white">Criar Nova Senha</h2>
+              <p className="text-xs text-slate-400">Digite sua nova senha para recuperar o acesso à sua conta.</p>
+            </div>
+
+            <form onSubmit={handleSaveNewPassword} className="space-y-4 text-xs">
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">Nova Senha</label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                  <input
+                    type={showNewPassword ? "text" : "password"}
+                    required
+                    minLength={6}
+                    value={newPasswordInput}
+                    onChange={(e) => setNewPasswordInput(e.target.value)}
+                    placeholder="Mínimo 6 caracteres"
+                    className="w-full pl-9 pr-10 py-2.5 text-xs rounded-xl bg-[#1e293b] border border-slate-700 text-white focus:outline-none focus:border-amber-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword(!showNewPassword)}
+                    className="absolute right-3 top-2.5 text-slate-400 hover:text-white p-0.5 rounded cursor-pointer"
+                  >
+                    {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">Confirmar Nova Senha</label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                  <input
+                    type={showNewPassword ? "text" : "password"}
+                    required
+                    minLength={6}
+                    value={confirmNewPasswordInput}
+                    onChange={(e) => setConfirmNewPasswordInput(e.target.value)}
+                    placeholder="Repita a nova senha"
+                    className="w-full pl-9 pr-3 py-2.5 text-xs rounded-xl bg-[#1e293b] border border-slate-700 text-white focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-2">
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-400 hover:from-emerald-400 hover:to-emerald-300 text-slate-950 font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-emerald-950/40"
+                >
+                  <Check className="w-4 h-4 stroke-[3]" />
+                  <span>{loading ? 'Salvando...' : 'Salvar Nova Senha & Entrar'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
