@@ -310,16 +310,17 @@ export interface AppDashboardData {
 }
 
 export type TabKey = 
-  | 'capacity'
   | 'calculator'
-  | 'quotes'
-  | 'supplies'
+  | 'pos'
   | 'products'
-  | 'sales'
-  | 'home'
   | 'clients'
-  | 'downtime'
+  | 'sales'
+  | 'quotes'
   | 'reports'
+  | 'supplies'
+  | 'capacity'
+  | 'home'
+  | 'downtime'
   | 'profile'
   | 'admin';
 

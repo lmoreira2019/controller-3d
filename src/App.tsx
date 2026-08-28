@@ -6,6 +6,7 @@ import { supabase, isSupabaseConfigured } from './lib/supabase';
 import { TopNavbar } from './components/TopNavbar';
 import { DashboardGrid } from './components/DashboardGrid';
 import { PricingCalculatorView } from './components/views/PricingCalculatorView';
+import { PosExpressView } from './components/views/PosExpressView';
 import { ProductCatalogView } from './components/views/ProductCatalogView';
 import { ClientsManagementView } from './components/views/ClientsManagementView';
 import { SalesOrdersView } from './components/views/SalesOrdersView';
@@ -29,7 +30,7 @@ export const App: React.FC = () => {
   const [authSession, setAuthSession] = useState<UserAuthSession | null>(() => StorageService.getAuthSession());
   const [dashboardData, setDashboardData] = useState<AppDashboardData>(() => StorageService.getDashboardData());
 
-  const [activeTab, setActiveTab] = useState<TabKey>('products');
+  const [activeTab, setActiveTab] = useState<TabKey>('calculator');
   const [isDark, setIsDark] = useState<boolean>(true);
   const [isPrinterModalOpen, setIsPrinterModalOpen] = useState(false);
   const [isCustomizerOpen, setIsCustomizerOpen] = useState(false);
@@ -209,9 +210,18 @@ export const App: React.FC = () => {
         {activeTab === 'calculator' && (
           <PricingCalculatorView
             isDark={isDark}
-            onSaveAsItem={() => setActiveTab('products')}
-            onRegisterSale={() => setActiveTab('sales')}
+            user={dashboardData.user}
+            onSaveAsProduct={() => setActiveTab('products')}
+            onOpenPosWithItem={() => setActiveTab('pos')}
             onOpenQuoteWithItem={() => setActiveTab('quotes')}
+          />
+        )}
+
+        {activeTab === 'pos' && (
+          <PosExpressView
+            isDark={isDark}
+            user={dashboardData.user}
+            onNavigateToProducts={() => setActiveTab('products')}
           />
         )}
 

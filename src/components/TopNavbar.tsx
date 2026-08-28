@@ -43,17 +43,16 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
                   StorageService.getAuthSession()?.isAdmin;
 
   const navPills: Array<{ key: TabKey; label: string }> = [
-    { key: 'sales', label: 'Pedidos' },
-    { key: 'home', label: 'Dashboard' },
-    { key: 'products', label: 'Produtos' },
-    { key: 'supplies', label: 'Insumos' },
-    { key: 'quotes', label: 'Orçamento' },
-    { key: 'calculator', label: 'Calculadora' },
-    { key: 'capacity', label: 'Projeção 24h' },
-    { key: 'clients', label: 'Clientes' },
-    { key: 'downtime', label: 'Ociosidade' },
-    { key: 'reports', label: 'Relatórios' },
-    { key: 'profile', label: 'Perfil' },
+    { key: 'calculator', label: '🧮 Calculadora' },
+    { key: 'pos', label: '🛍️ PDV Express' },
+    { key: 'products', label: '📦 Produtos' },
+    { key: 'clients', label: '👥 Clientes' },
+    { key: 'sales', label: '📑 Pedidos' },
+    { key: 'quotes', label: '📄 Orçamentos' },
+    { key: 'supplies', label: '🧵 Insumos' },
+    { key: 'capacity', label: '⏱️ Projeção 24h' },
+    { key: 'reports', label: '📊 Relatórios' },
+    { key: 'profile', label: '⚙️ Minha Loja' },
     ...(isAdmin ? [{ key: 'admin' as TabKey, label: '👑 Admin Master' }] : []),
   ];
 

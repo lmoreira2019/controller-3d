@@ -14,11 +14,11 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
   theme = 'dark',
 }) => {
   const tabs = [
-    { key: 'calculator' as TabKey, label: 'Precificar', icon: Calculator },
-    { key: 'home' as TabKey, label: 'Dashboard', icon: Home },
-    { key: 'products' as TabKey, label: 'Itens STL', icon: Package },
+    { key: 'calculator' as TabKey, label: 'Calculadora', icon: Calculator },
+    { key: 'pos' as TabKey, label: 'PDV Express', icon: ShoppingCart },
+    { key: 'products' as TabKey, label: 'Produtos', icon: Package },
     { key: 'clients' as TabKey, label: 'Clientes', icon: Users },
-    { key: 'downtime' as TabKey, label: 'Máquinas', icon: Timer },
+    { key: 'sales' as TabKey, label: 'Pedidos', icon: BarChart3 },
   ];
 
   const isDark = theme === 'dark';

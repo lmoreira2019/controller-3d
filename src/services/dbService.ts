@@ -477,6 +477,52 @@ export const DbService = {
     localStorage.setItem(STORAGE_KEYS.SALES, JSON.stringify(sales));
   },
 
+  async saveSale(sale: SalesOrderItem): Promise<SalesOrderItem> {
+    if (isSupabaseConfigured()) {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+          const numericVal = parseFloat(sale.value.replace('R$', '').replace('.', '').replace(',', '.').trim()) || 0;
+          const payload = {
+            user_id: user.id,
+            order_number: sale.id,
+            client_name: sale.client,
+            item_description: sale.item,
+            filament_type: sale.filament,
+            grams: sale.grams,
+            print_hours: sale.printHours,
+            total_value: numericVal,
+            status: sale.status,
+            payment_method: sale.payment,
+            date_formatted: sale.date,
+            updated_at: new Date().toISOString(),
+          };
+          await supabase.from('sales_orders').insert(payload);
+        }
+      } catch (err) {
+        console.warn('Supabase saveSale error:', err);
+      }
+    }
+
+    const current = await this.getSales();
+    const updated = [sale, ...current.filter(s => s.id !== sale.id)];
+    localStorage.setItem(STORAGE_KEYS.SALES, JSON.stringify(updated));
+    return sale;
+  },
+
+  async deleteSale(id: string): Promise<void> {
+    if (isSupabaseConfigured()) {
+      try {
+        await supabase.from('sales_orders').delete().eq('order_number', id);
+      } catch (err) {
+        console.warn('Supabase deleteSale error:', err);
+      }
+    }
+    const current = await this.getSales();
+    const updated = current.filter(s => s.id !== id);
+    localStorage.setItem(STORAGE_KEYS.SALES, JSON.stringify(updated));
+  },
+
   // ============================================================================
   // POPULATE DEMO DATA (FOR TESTING / DEMO PURPOSES)
   // ============================================================================

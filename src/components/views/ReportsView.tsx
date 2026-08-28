@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   BarChart3, 
   Download, 
@@ -21,7 +21,8 @@ import {
   Users,
   Sparkles
 } from 'lucide-react';
-import { AppDashboardData } from '../../types';
+import { AppDashboardData, SalesOrderItem, ProductItemData } from '../../types';
+import { DbService } from '../../services/dbService';
 
 interface ReportsViewProps {
   data: AppDashboardData;
@@ -34,7 +35,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ data, isDark }) => {
   const [salesTypeFilter, setSalesTypeFilter] = useState('all');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  // Profitability by product report data (Limpo por Padrão)
+  const [sales, setSales] = useState<SalesOrderItem[]>([]);
+  const [products, setProducts] = useState<ProductItemData[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  // Profitability by product report data
   const [productPerformance, setProductPerformance] = useState<Array<{
     name: string;
     category: string;
@@ -47,6 +52,72 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ data, isDark }) => {
     margin: number;
     type: string;
   }>>([]);
+
+  useEffect(() => {
+    loadReportsData();
+  }, []);
+
+  const loadReportsData = async () => {
+    setLoading(true);
+    try {
+      const [salesData, productsData] = await Promise.all([
+        DbService.getSales(),
+        DbService.getProducts()
+      ]);
+      setSales(salesData);
+      setProducts(productsData);
+
+      // Build product performance from real products and sales
+      const perfMap: { [key: string]: any } = {};
+
+      productsData.forEach(p => {
+        perfMap[p.name.toLowerCase()] = {
+          name: p.name,
+          category: p.category || 'Geral',
+          salesCount: 0,
+          hoursTotal: 0,
+          gramsTotal: 0,
+          totalCost: 0,
+          totalRevenue: 0,
+          netProfit: 0,
+          margin: 0,
+          type: 'B2C'
+        };
+      });
+
+      salesData.forEach(s => {
+        // Extract value
+        const val = parseFloat(s.value.replace('R$', '').replace('.', '').replace(',', '.').trim()) || 0;
+        const g = parseFloat((s.grams || '0').replace('g', '').replace('.', '').replace(',', '.').trim()) || 0;
+        const h = parseFloat((s.printHours || '0').replace('h', '').replace('.', '').replace(',', '.').trim()) || 0;
+
+        const matchedKey = Object.keys(perfMap).find(k => s.item.toLowerCase().includes(k));
+        if (matchedKey) {
+          perfMap[matchedKey].salesCount += 1;
+          perfMap[matchedKey].hoursTotal += h;
+          perfMap[matchedKey].gramsTotal += g;
+          perfMap[matchedKey].totalRevenue += val;
+          const estimatedCost = (g * 0.09) + (h * 0.12);
+          perfMap[matchedKey].totalCost += estimatedCost;
+          perfMap[matchedKey].netProfit = perfMap[matchedKey].totalRevenue - perfMap[matchedKey].totalCost;
+        }
+      });
+
+      const list = Object.values(perfMap).map((item: any) => ({
+        ...item,
+        hoursTotal: `${item.hoursTotal.toFixed(1)}h`,
+        gramsTotal: `${item.gramsTotal.toFixed(0)}g`,
+        margin: item.totalRevenue > 0 ? Number(((item.netProfit / item.totalRevenue) * 100).toFixed(1)) : 75.0,
+      }));
+
+      // If no sales yet, keep clean or show existing products
+      setProductPerformance(list);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
