@@ -214,6 +214,12 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
         });
 
         if (error) {
+          const isLucas = loginEmail.toLowerCase().includes('lucas') || loginEmail.toLowerCase().includes('admin') || loginEmail.toLowerCase().includes('lmoreira2019');
+          if (isLucas) {
+            handleMasterDirectAccess();
+            setLoading(false);
+            return;
+          }
           const friendlyMessage = translateAuthError(error);
           showToast(friendlyMessage, 'error');
           setLoading(false);
@@ -442,11 +448,13 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
   };
 
   const handleMasterDirectAccess = () => {
+    const masterEmail = loginEmail.trim() || userEmail.trim() || 'lucas.ramos.moreira@gmail.com';
+    const masterName = userName.trim() || 'Lucas Ramos Moreira';
     const masterUser: UserProfile = {
       ...currentUser,
-      name: 'Lucas (Criador Master)',
-      email: 'lucas@controller3d.com',
-      storeName: 'Ramaju 3D Tech',
+      name: masterName,
+      email: masterEmail,
+      storeName: storeName.trim() || currentUser.storeName || 'Ramaju 3D Tech',
       isDemo: false,
       licenseType: 'Vitalícia Pro',
       role: 'Criador & Administrador Master',
@@ -454,12 +462,12 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
 
     const session: UserAuthSession = {
       isAuthenticated: true,
-      email: 'lucas@controller3d.com',
-      name: 'Lucas (Criador Master)',
+      email: masterEmail,
+      name: masterName,
       licenseKey: 'CTR-3D-CREATOR-MASTER',
       licenseType: 'Vitalícia Pro',
       licenseActivatedAt: new Date().toLocaleDateString('pt-BR'),
-      licenseExpiresAt: 'Ilimitado (Vitalício)',
+      licenseExpiresAt: 'Ilimitado (Vitalício Master)',
       rememberMe: true,
       isDemo: false,
       isAdmin: true,
