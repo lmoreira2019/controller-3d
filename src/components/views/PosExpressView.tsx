@@ -28,7 +28,9 @@ import {
   Calendar,
   Wallet,
   ArrowUpRight,
-  RefreshCw
+  RefreshCw,
+  Edit,
+  Pencil
 } from 'lucide-react';
 import { ProductItemData, ClientData, SalesOrderItem, UserProfile } from '../../types';
 import { DbService } from '../../services/dbService';
@@ -65,7 +67,11 @@ export const PosExpressView: React.FC<PosExpressViewProps> = ({ isDark, user, on
   const [customerName, setCustomerName] = useState<string>('Consumidor Balcão');
   const [customerPhone, setCustomerPhone] = useState<string>('');
   const [priceType, setPriceType] = useState<'b2c' | 'b2b'>('b2c');
-  const [discountAmount, setDiscountAmount] = useState<number | string>('');
+  
+  // Advanced Discount Management
+  const [discountType, setDiscountType] = useState<'currency' | 'percent' | 'final'>('currency');
+  const [discountInput, setDiscountInput] = useState<number | string>('');
+  
   const [paymentMethod, setPaymentMethod] = useState<'Pix' | 'Dinheiro' | 'Cartão de Débito' | 'Cartão de Crédito'>('Pix');
   const [cashGiven, setCashGiven] = useState<number | string>('');
 
@@ -82,6 +88,12 @@ export const PosExpressView: React.FC<PosExpressViewProps> = ({ isDark, user, on
     date: string;
     change: number;
   } | null>(null);
+
+  // Edit Sale Modal
+  const [editingSale, setEditingSale] = useState<SalesOrderItem | null>(null);
+  const [editValueInput, setEditValueInput] = useState<string>('');
+  const [editClientInput, setEditClientInput] = useState<string>('');
+  const [editPaymentInput, setEditPaymentInput] = useState<string>('');
 
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
@@ -113,9 +125,11 @@ export const PosExpressView: React.FC<PosExpressViewProps> = ({ isDark, user, on
   };
 
   // Helper parse currency values
-  const parseVal = (valStr: string | number) => {
+  const parseVal = (valStr: string | number | undefined): number => {
+    if (valStr === undefined || valStr === null) return 0;
     if (typeof valStr === 'number') return valStr;
-    return parseFloat(String(valStr).replace('R$', '').replace(/\./g, '').replace(',', '.').trim()) || 0;
+    const clean = String(valStr).replace('R$', '').replace(/\s/g, '').replace(/\./g, '').replace(',', '.');
+    return parseFloat(clean) || 0;
   };
 
   const formatBRL = (val: number) => `R$ ${val.toFixed(2).replace('.', ',')}`;
@@ -212,10 +226,34 @@ export const PosExpressView: React.FC<PosExpressViewProps> = ({ isDark, user, on
     }
   };
 
-  // Financial calculations
+  // Financial calculations with robust discount handling
   const subtotalAmount = cart.reduce((acc, it) => acc + it.subtotal, 0);
-  const numDiscount = typeof discountAmount === 'number' ? discountAmount : parseFloat(String(discountAmount).replace(',', '.')) || 0;
-  const finalTotalAmount = Math.max(0, subtotalAmount - numDiscount);
+  const rawDiscountNum = typeof discountInput === 'number' 
+    ? discountInput 
+    : parseFloat(String(discountInput).replace(',', '.')) || 0;
+
+  let calculatedDiscount = 0;
+  let finalTotalAmount = subtotalAmount;
+
+  if (discountType === 'currency') {
+    // Discount in R$ (e.g. - R$ 120,00)
+    calculatedDiscount = Math.min(subtotalAmount, Math.max(0, rawDiscountNum));
+    finalTotalAmount = Math.max(0, subtotalAmount - calculatedDiscount);
+  } else if (discountType === 'percent') {
+    // Discount in % (e.g. 10%)
+    const pct = Math.min(100, Math.max(0, rawDiscountNum));
+    calculatedDiscount = (subtotalAmount * pct) / 100;
+    finalTotalAmount = Math.max(0, subtotalAmount - calculatedDiscount);
+  } else if (discountType === 'final') {
+    // Define Final Sale Price Directly (e.g. item is 160, sell for 40 or 120)
+    if (rawDiscountNum > 0) {
+      finalTotalAmount = Math.max(0, rawDiscountNum);
+      calculatedDiscount = Math.max(0, subtotalAmount - finalTotalAmount);
+    } else {
+      finalTotalAmount = subtotalAmount;
+      calculatedDiscount = 0;
+    }
+  }
 
   const numCashGiven = typeof cashGiven === 'number' ? cashGiven : parseFloat(String(cashGiven).replace(',', '.')) || 0;
   const cashChange = paymentMethod === 'Dinheiro' ? Math.max(0, numCashGiven - finalTotalAmount) : 0;
@@ -229,7 +267,12 @@ export const PosExpressView: React.FC<PosExpressViewProps> = ({ isDark, user, on
 
     const saleId = `#VND-${Date.now().toString().slice(-6)}`;
     const dateStr = new Date().toLocaleDateString('pt-BR');
-    const itemsDescription = cart.map(it => `${it.product.name} (x${it.quantity})`).join(', ');
+    
+    let itemsDescription = cart.map(it => `${it.product.name} (x${it.quantity})`).join(', ');
+    if (calculatedDiscount > 0) {
+      itemsDescription += ` [Desconto: -${formatBRL(calculatedDiscount)}]`;
+    }
+
     const totalGrams = cart.reduce((acc, it) => acc + (it.product.weightGrams * it.quantity), 0);
     const totalHours = cart.reduce((acc, it) => acc + (it.product.timeHours * it.quantity), 0);
 
@@ -240,7 +283,7 @@ export const PosExpressView: React.FC<PosExpressViewProps> = ({ isDark, user, on
       filament: cart[0]?.product.filamentType || 'PLA',
       grams: `${totalGrams.toFixed(1)}g`,
       printHours: `${totalHours.toFixed(1)}h`,
-      value: `R$ ${finalTotalAmount.toFixed(2).replace('.', ',')}`,
+      value: formatBRL(finalTotalAmount),
       status: 'Concluído',
       date: dateStr,
       payment: `${paymentMethod} (PDV)`,
@@ -265,7 +308,7 @@ export const PosExpressView: React.FC<PosExpressViewProps> = ({ isDark, user, on
       })),
       total: finalTotalAmount,
       subtotal: subtotalAmount,
-      discount: numDiscount,
+      discount: calculatedDiscount,
       paymentMethod,
       customerName,
       customerPhone,
@@ -275,11 +318,44 @@ export const PosExpressView: React.FC<PosExpressViewProps> = ({ isDark, user, on
 
     // Reset cart
     setCart([]);
-    setDiscountAmount('');
+    setDiscountInput('');
     setCashGiven('');
     setSelectedClientId('');
     setCustomerName('Consumidor Balcão');
     setCustomerPhone('');
+  };
+
+  // Open Edit Sale Modal
+  const handleOpenEditSale = (sale: SalesOrderItem) => {
+    setEditingSale(sale);
+    setEditValueInput(sale.value.replace('R$', '').trim());
+    setEditClientInput(sale.client);
+    setEditPaymentInput(sale.payment);
+  };
+
+  // Save Edited Sale
+  const handleSaveEditedSale = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingSale) return;
+
+    const numericVal = parseVal(editValueInput);
+    const updatedSale: SalesOrderItem = {
+      ...editingSale,
+      client: editClientInput.trim() || editingSale.client,
+      value: formatBRL(numericVal),
+      payment: editPaymentInput.trim() || editingSale.payment,
+    };
+
+    try {
+      await DbService.saveSale(updatedSale);
+      const updated = await DbService.getSales();
+      setSalesHistory(updated);
+      setEditingSale(null);
+      showToast('Venda atualizada com sucesso!');
+    } catch (err) {
+      console.error(err);
+      showToast('Erro ao atualizar venda.');
+    }
   };
 
   // Re-print existing sale from history
@@ -386,7 +462,7 @@ _${user.storeName || 'Impressões 3D Profissionais'}_`;
                   Caixa Aberto
                 </span>
               </div>
-              <p className="text-xs text-slate-400">Venda expressa, controle de entradas do dia e emissão de comprovante</p>
+              <p className="text-xs text-slate-400">Venda expressa com controle de descontos, entradas e comprovantes</p>
             </div>
           </div>
 
@@ -699,23 +775,64 @@ _${user.storeName || 'Impressões 3D Profissionais'}_`;
                 )}
               </div>
 
-              {/* Desconto & Meio de Pagamento */}
+              {/* CONTROLE AVANÇADO DE DESCONTO E VALOR FINAL */}
               {cart.length > 0 && (
                 <div className="space-y-3 pt-3 border-t border-slate-800">
-                  <div className="flex items-center justify-between gap-3 text-xs">
-                    <label className="text-slate-400 font-semibold flex items-center gap-1">
-                      <Percent className="w-3.5 h-3.5 text-rose-400" />
-                      <span>Desconto (R$):</span>
-                    </label>
-                    <input
-                      type="number"
-                      step="0.50"
-                      min="0"
-                      placeholder="0,00"
-                      value={discountAmount}
-                      onChange={(e) => setDiscountAmount(e.target.value)}
-                      className="w-28 px-2 py-1 text-right text-xs font-mono font-bold rounded-lg border bg-slate-900 border-slate-700 text-rose-400"
-                    />
+                  <div className="p-3 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[11px] font-bold uppercase text-slate-300 flex items-center gap-1">
+                        <Tag className="w-3.5 h-3.5 text-rose-400" />
+                        <span>Desconto / Valor Negociado:</span>
+                      </label>
+
+                      {/* Alternador de Tipo de Desconto */}
+                      <div className="flex items-center gap-1 bg-slate-950 p-0.5 rounded-lg border border-slate-800">
+                        <button
+                          type="button"
+                          onClick={() => setDiscountType('currency')}
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${
+                            discountType === 'currency' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'
+                          }`}
+                        >
+                          R$ Desconto
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDiscountType('percent')}
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${
+                            discountType === 'percent' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'
+                          }`}
+                        >
+                          % Desconto
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDiscountType('final')}
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${
+                            discountType === 'final' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400'
+                          }`}
+                        >
+                          R$ Preço Final
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <span className="text-[11px] text-slate-400">
+                        {discountType === 'currency' && 'Valor a abater (R$):'}
+                        {discountType === 'percent' && 'Porcentagem a abater (%):'}
+                        {discountType === 'final' && 'Cobrar diretamente por (R$):'}
+                      </span>
+                      <input
+                        type="number"
+                        step="1.00"
+                        min="0"
+                        placeholder="0,00"
+                        value={discountInput}
+                        onChange={(e) => setDiscountInput(e.target.value)}
+                        className="w-32 px-2.5 py-1.5 text-right text-xs font-mono font-bold rounded-xl border bg-slate-950 border-slate-700 text-amber-400 focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
                   </div>
 
                   <div className="space-y-1.5">
@@ -787,17 +904,17 @@ _${user.storeName || 'Impressões 3D Profissionais'}_`;
 
                   <div className="pt-3 border-t border-slate-800 space-y-2">
                     <div className="flex justify-between text-xs text-slate-400">
-                      <span>Subtotal:</span>
+                      <span>Subtotal Bruto:</span>
                       <span className="font-mono">{formatBRL(subtotalAmount)}</span>
                     </div>
-                    {numDiscount > 0 && (
-                      <div className="flex justify-between text-xs text-rose-400">
-                        <span>Desconto Aplicado:</span>
-                        <span className="font-mono">-{formatBRL(numDiscount)}</span>
+                    {calculatedDiscount > 0 && (
+                      <div className="flex justify-between text-xs text-rose-400 font-bold">
+                        <span>Desconto Concedido:</span>
+                        <span className="font-mono">-{formatBRL(calculatedDiscount)}</span>
                       </div>
                     )}
                     <div className="flex justify-between items-center text-sm font-bold text-white pt-1 border-t border-slate-800">
-                      <span>TOTAL A PAGAR:</span>
+                      <span>TOTAL LÍQUIDO:</span>
                       <span className="font-mono text-xl font-black text-amber-400">
                         {formatBRL(finalTotalAmount)}
                       </span>
@@ -809,7 +926,7 @@ _${user.storeName || 'Impressões 3D Profissionais'}_`;
                       className="w-full py-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-400 hover:from-emerald-400 hover:to-emerald-300 text-slate-950 font-black text-sm uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-emerald-950/40 transition-all hover:scale-[1.01]"
                     >
                       <CheckCircle2 className="w-5 h-5 stroke-[2.5]" />
-                      <span>Finalizar Venda Express</span>
+                      <span>Finalizar Venda ({formatBRL(finalTotalAmount)})</span>
                     </button>
                   </div>
                 </div>
@@ -880,12 +997,21 @@ _${user.storeName || 'Impressões 3D Profissionais'}_`;
 
                   <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between">
                     <div>
-                      <span className="text-[10px] text-slate-500 block uppercase">Valor Pago</span>
+                      <span className="text-[10px] text-slate-500 block uppercase">Valor Cobrado</span>
                       <strong className="text-base font-mono font-black text-emerald-400">{sale.value}</strong>
                     </div>
 
-                    {/* Botões de Ação: Reimprimir e Reenviar WhatsApp */}
+                    {/* Botões de Ação: Editar, Reimprimir e Excluir */}
                     <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEditSale(sale)}
+                        className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-bold flex items-center gap-1 cursor-pointer border border-slate-700 shadow-sm"
+                        title="Editar / Corrigir Valor da Venda"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+
                       <button
                         type="button"
                         onClick={() => handleReprintExistingSale(sale)}
@@ -910,6 +1036,93 @@ _${user.storeName || 'Impressões 3D Profissionais'}_`;
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {/* =========================================================================
+          MODAL: EDITAR / CORRIGIR VALOR DE UMA VENDA REALIZADA
+         ========================================================================= */}
+      {editingSale && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-[#111827] border border-slate-800 text-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center">
+                  <Pencil className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-black text-white">Editar Venda</h2>
+                  <p className="text-xs text-slate-400">{editingSale.id}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingSale(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white bg-slate-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditedSale} className="space-y-4 text-xs">
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+                  Valor Final Cobrado (R$)
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editValueInput}
+                  onChange={(e) => setEditValueInput(e.target.value)}
+                  placeholder="Ex: 40,00 ou 120,00"
+                  className="w-full px-3 py-2 text-sm font-mono font-bold rounded-xl bg-slate-900 border border-slate-700 text-emerald-400 focus:outline-none focus:border-amber-500"
+                />
+                <span className="text-[10px] text-slate-500 mt-1 block">
+                  Informe o valor líquido real após descontos.
+                </span>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+                  Nome do Cliente
+                </label>
+                <input
+                  type="text"
+                  value={editClientInput}
+                  onChange={(e) => setEditClientInput(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-slate-900 border border-slate-700 text-white focus:outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+                  Forma de Pagamento
+                </label>
+                <input
+                  type="text"
+                  value={editPaymentInput}
+                  onChange={(e) => setEditPaymentInput(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-slate-900 border border-slate-700 text-white focus:outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingSale(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black uppercase cursor-pointer shadow-md"
+                >
+                  Salvar Alterações
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 
@@ -948,6 +1161,20 @@ _${user.storeName || 'Impressões 3D Profissionais'}_`;
                     <span className="font-mono font-bold text-slate-900">{formatBRL(it.subtotal)}</span>
                   </div>
                 ))}
+              </div>
+
+              {/* Subtotal & Desconto */}
+              <div className="pt-2 border-t border-slate-200 space-y-1 text-xs text-slate-600">
+                <div className="flex justify-between">
+                  <span>Subtotal Bruto:</span>
+                  <span className="font-mono">{formatBRL(completedSale.subtotal)}</span>
+                </div>
+                {completedSale.discount > 0 && (
+                  <div className="flex justify-between text-rose-600 font-bold">
+                    <span>Desconto Concedido:</span>
+                    <span className="font-mono">-{formatBRL(completedSale.discount)}</span>
+                  </div>
+                )}
               </div>
 
               {/* Total */}
