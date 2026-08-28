@@ -13,7 +13,10 @@ import {
   ArrowRight,
   Package,
   Sparkles,
-  Trash2
+  Trash2,
+  Send,
+  X,
+  Receipt
 } from 'lucide-react';
 import { SalesOrderItem } from '../../types';
 import { DbService } from '../../services/dbService';
@@ -28,6 +31,9 @@ export const SalesOrdersView: React.FC<SalesOrdersViewProps> = ({ isDark }) => {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [sales, setSales] = useState<SalesOrderItem[]>([]);
   const [loading, setLoading] = useState(true);
+
+  // Modal para reimpressão e 2ª via
+  const [receiptSale, setReceiptSale] = useState<SalesOrderItem | null>(null);
 
   useEffect(() => {
     loadSales();
@@ -60,36 +66,49 @@ export const SalesOrdersView: React.FC<SalesOrdersViewProps> = ({ isDark }) => {
       printHours: '1h 30m',
       value: 'R$ 35,00',
       status: 'Imprimindo',
-      date: 'Hoje',
+      date: new Date().toLocaleDateString('pt-BR'),
       payment: 'Pix (Confirmado)'
     };
-    const updated = [newSale, ...sales];
-    setSales(updated);
-    await DbService.saveSales(updated);
-    showToast('Nova venda adicionada à fila de impressão!');
+    try {
+      await DbService.saveSale(newSale);
+      const updated = await DbService.getSales();
+      setSales(updated);
+      showToast('Nova venda adicionada à fila de impressão!');
+    } catch (err) {
+      console.error(err);
+    }
   };
 
   const handleAdvanceStatus = async (id: string) => {
-    const updated = sales.map(s => {
-      if (s.id === id) {
-        const nextStatus: SalesOrderItem['status'] = 
-          s.status === 'Fatiando' ? 'Imprimindo' : 
-          s.status === 'Imprimindo' ? 'Concluído' : 
-          s.status === 'Concluído' ? 'Entregue' : 'Concluído';
-        return { ...s, status: nextStatus };
-      }
-      return s;
-    });
-    setSales(updated);
-    await DbService.saveSales(updated);
-    showToast('Status do pedido atualizado!');
+    const saleToUpdate = sales.find(s => s.id === id);
+    if (!saleToUpdate) return;
+
+    const nextStatus: SalesOrderItem['status'] = 
+      saleToUpdate.status === 'Fatiando' ? 'Imprimindo' : 
+      saleToUpdate.status === 'Imprimindo' ? 'Concluído' : 
+      saleToUpdate.status === 'Concluído' ? 'Entregue' : 'Concluído';
+
+    const updatedSale = { ...saleToUpdate, status: nextStatus };
+
+    try {
+      await DbService.saveSale(updatedSale);
+      const updated = await DbService.getSales();
+      setSales(updated);
+      showToast('Status do pedido atualizado!');
+    } catch (err) {
+      console.error(err);
+    }
   };
 
   const handleDeleteSale = async (id: string) => {
-    const updated = sales.filter(s => s.id !== id);
-    setSales(updated);
-    await DbService.saveSales(updated);
-    showToast('Pedido removido da fila.');
+    try {
+      await DbService.deleteSale(id);
+      const updated = await DbService.getSales();
+      setSales(updated);
+      showToast('Pedido removido da fila.');
+    } catch (err) {
+      console.error(err);
+    }
   };
 
   const handleLoadDemo = async () => {
@@ -98,82 +117,143 @@ export const SalesOrdersView: React.FC<SalesOrdersViewProps> = ({ isDark }) => {
     showToast('Pedidos de demonstração carregados com sucesso!');
   };
 
+  // WhatsApp sender
+  const handleSendWhatsApp = (sale: SalesOrderItem) => {
+    const msg = 
+`🛍️ *COMPROVANTE / 2ª VIA DO PEDIDO — CONTROLLER 3D*
+----------------------------------------
+👤 *Cliente:* ${sale.client}
+📅 *Data:* ${sale.date}
+📄 *Código do Pedido:* ${sale.id}
+📦 *Item:* ${sale.item}
+🧵 *Material:* ${sale.filament} (${sale.grams})
+⏱️ *Tempo Estimado:* ${sale.printHours}
+💰 *Valor Total:* ${sale.value}
+💳 *Pagamento:* ${sale.payment}
+📌 *Status da Produção:* ${sale.status}
+
+Obrigado pela preferência! ✨`;
+
+    const promptPhone = window.prompt('Informe o número do WhatsApp do cliente com DDD (ex: 31999998888):');
+    if (promptPhone) {
+      const cleanPrompt = promptPhone.replace(/\D/g, '');
+      const url = `https://wa.me/55${cleanPrompt}?text=${encodeURIComponent(msg)}`;
+      window.open(url, '_blank');
+    }
+  };
+
   const filteredSales = sales.filter(s => {
     if (filter === 'printing' && s.status !== 'Imprimindo') return false;
     if (filter === 'completed' && s.status !== 'Concluído' && s.status !== 'Entregue') return false;
     if (filter === 'slicing' && s.status !== 'Fatiando') return false;
     if (searchTerm) {
-      const matchSearch = s.client.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        s.item.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        s.id.toLowerCase().includes(searchTerm.toLowerCase());
-      if (!matchSearch) return false;
+      const term = searchTerm.toLowerCase();
+      return s.client.toLowerCase().includes(term) || 
+             s.item.toLowerCase().includes(term) || 
+             s.id.toLowerCase().includes(term);
     }
     return true;
   });
 
+  const totalValue = sales.reduce((acc, s) => {
+    const val = parseFloat(s.value.replace('R$', '').replace(/\./g, '').replace(',', '.').trim()) || 0;
+    return acc + val;
+  }, 0);
+
+  const printingCount = sales.filter(s => s.status === 'Imprimindo').length;
+  const completedCount = sales.filter(s => s.status === 'Concluído' || s.status === 'Entregue').length;
+
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6 select-none font-sans">
-      {/* Toast Notification */}
+      {/* Toast Alert */}
       {toastMsg && (
-        <div className="fixed top-16 right-6 z-50 px-4 py-2.5 bg-amber-500 text-slate-950 text-xs font-bold rounded-xl shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
+        <div className="fixed top-16 right-6 z-50 px-4 py-2.5 bg-amber-500 text-slate-950 text-xs font-bold rounded-xl shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2 no-print">
           <Check className="w-4 h-4 stroke-[3]" />
           <span>{toastMsg}</span>
         </div>
       )}
 
-      {/* Header */}
-      <div className={`p-5 rounded-2xl border flex flex-wrap items-center justify-between gap-4 ${
+      {/* Top Banner / Header */}
+      <div className={`p-5 sm:p-6 rounded-3xl border transition-all ${
         isDark ? 'bg-[#111827] border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900 shadow-sm'
       }`}>
-        <div>
-          <div className="flex items-center gap-2.5">
-            <span className="p-1.5 rounded-lg bg-amber-500/20 text-amber-400">
-              <ShoppingCart className="w-5 h-5" />
-            </span>
-            <h1 className="text-lg sm:text-xl font-bold tracking-tight">
-              Gestão de Vendas & Fila 3D
-            </h1>
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-mono font-bold">
-              {sales.length} {sales.length === 1 ? 'PEDIDO' : 'PEDIDOS'}
-            </span>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <span className="p-2 rounded-2xl bg-amber-500 text-slate-950 font-black shadow-md shadow-amber-500/20">
+                <ShoppingCart className="w-5 h-5 stroke-[2.5]" />
+              </span>
+              <div>
+                <h1 className="text-lg sm:text-xl font-black tracking-tight">
+                  Pedidos de Venda & Fila de Produção
+                </h1>
+                <p className={`text-xs mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                  Controle de fila de fatiamento, impressão e reimpressão de vias de venda
+                </p>
+              </div>
+            </div>
           </div>
-          <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-            Acompanhe o andamento da produção, status de pagamento e histórico de entregas
-          </p>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleAddNewSale}
+              className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold flex items-center gap-2 shadow-md shadow-amber-950/30 transition-all cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>+ Novo Pedido</span>
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleAddNewSale}
-            className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold shadow-md shadow-amber-950/40 transition-all cursor-pointer flex items-center gap-1.5"
-          >
-            <Plus className="w-4 h-4 stroke-[3]" />
-            <span>+ Registrar Venda</span>
-          </button>
+        {/* Quick Stats Grid */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5 pt-4 border-t border-slate-800">
+          <div className={`p-3.5 rounded-2xl border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+            <span className="text-[10px] font-bold uppercase text-slate-400 block">Total de Pedidos</span>
+            <strong className="text-lg font-mono font-black text-amber-400">{sales.length}</strong>
+          </div>
+
+          <div className={`p-3.5 rounded-2xl border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+            <span className="text-[10px] font-bold uppercase text-slate-400 block">Em Impressão</span>
+            <strong className="text-lg font-mono font-black text-sky-400">{printingCount}</strong>
+          </div>
+
+          <div className={`p-3.5 rounded-2xl border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+            <span className="text-[10px] font-bold uppercase text-slate-400 block">Concluídos / Entregues</span>
+            <strong className="text-lg font-mono font-black text-emerald-400">{completedCount}</strong>
+          </div>
+
+          <div className={`p-3.5 rounded-2xl border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+            <span className="text-[10px] font-bold uppercase text-slate-400 block">Receita Acumulada</span>
+            <strong className="text-lg font-mono font-black text-emerald-400">
+              R$ {totalValue.toFixed(2).replace('.', ',')}
+            </strong>
+          </div>
         </div>
       </div>
 
-      {/* Filter Tabs & Search Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Filter & Search Bar */}
+      <div className={`p-3 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${
+        isDark ? 'bg-[#111827] border-slate-800' : 'bg-white border-slate-200 shadow-2xs'
+      }`}>
         <div className="flex flex-wrap items-center gap-1.5">
-          {(['all', 'printing', 'slicing', 'completed'] as const).map((tab) => (
+          {[
+            { key: 'all', label: 'Todos os Pedidos' },
+            { key: 'printing', label: '⚡ Em Impressão' },
+            { key: 'slicing', label: '📐 Fatiando' },
+            { key: 'completed', label: '✅ Concluídos' },
+          ].map(f => (
             <button
-              key={tab}
+              key={f.key}
               type="button"
-              onClick={() => setFilter(tab)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                filter === tab
-                  ? 'bg-amber-500 text-slate-950 shadow-sm font-extrabold'
-                  : isDark 
-                  ? 'bg-[#111827] text-slate-400 hover:text-white border border-slate-800' 
-                  : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200 shadow-2xs'
+              onClick={() => setFilter(f.key as any)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                filter === f.key
+                  ? 'bg-amber-500 text-slate-950 font-black shadow-2xs'
+                  : isDark ? 'text-slate-400 hover:text-white bg-slate-900' : 'text-slate-600 hover:text-slate-900 bg-slate-100'
               }`}
             >
-              {tab === 'all' && 'Todos os Pedidos'}
-              {tab === 'printing' && '🖨️ Em Impressão'}
-              {tab === 'slicing' && '📐 Fatiando / Fila'}
-              {tab === 'completed' && '✅ Concluídos / Entregues'}
+              {f.label}
             </button>
           ))}
         </div>
@@ -182,7 +262,7 @@ export const SalesOrdersView: React.FC<SalesOrdersViewProps> = ({ isDark }) => {
           <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
           <input
             type="text"
-            placeholder="Buscar por cliente ou código..."
+            placeholder="Buscar por cliente, item ou código..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className={`w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border focus:outline-none focus:border-amber-500 ${
@@ -193,7 +273,7 @@ export const SalesOrdersView: React.FC<SalesOrdersViewProps> = ({ isDark }) => {
       </div>
 
       {/* Orders Table */}
-      <div className={`p-5 sm:p-6 rounded-2xl border transition-all ${
+      <div className={`p-5 sm:p-6 rounded-3xl border transition-all ${
         isDark ? 'bg-[#111827] border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900 shadow-sm'
       }`}>
         {filteredSales.length === 0 ? (
@@ -280,6 +360,17 @@ export const SalesOrdersView: React.FC<SalesOrdersViewProps> = ({ isDark }) => {
 
                     <td className="py-3.5 px-3 text-center">
                       <div className="flex items-center justify-center gap-1.5">
+                        {/* Botão Reimprimir 2ª Via */}
+                        <button
+                          type="button"
+                          onClick={() => setReceiptSale(s)}
+                          className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-bold cursor-pointer inline-flex items-center gap-1 shadow-xs"
+                          title="Reimprimir Comprovante / 2ª Via"
+                        >
+                          <Printer className="w-3 h-3" />
+                          <span>2ª Via</span>
+                        </button>
+
                         <button
                           type="button"
                           onClick={() => handleAdvanceStatus(s.id)}
@@ -289,6 +380,7 @@ export const SalesOrdersView: React.FC<SalesOrdersViewProps> = ({ isDark }) => {
                           <span>Avançar</span>
                           <ArrowRight className="w-3 h-3" />
                         </button>
+
                         <button
                           type="button"
                           onClick={() => handleDeleteSale(s.id)}
@@ -306,6 +398,98 @@ export const SalesOrdersView: React.FC<SalesOrdersViewProps> = ({ isDark }) => {
           </div>
         )}
       </div>
+
+      {/* MODAL: REIMPRESSÃO E 2ª VIA DO PEDIDO */}
+      {receiptSale && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
+          <div className="bg-white text-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95">
+            <div className="flex items-start justify-between pb-3 border-b border-slate-200">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center font-bold">
+                  <Receipt className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-black text-slate-900">Comprovante do Pedido</h2>
+                  <p className="text-xs text-slate-500">2ª Via • {receiptSale.id}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReceiptSale(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs font-sans">
+              <div className="flex justify-between text-slate-600">
+                <span>Cliente:</span>
+                <strong className="text-slate-900 font-bold">{receiptSale.client}</strong>
+              </div>
+              <div className="flex justify-between text-slate-600">
+                <span>Data:</span>
+                <strong className="text-slate-900 font-bold">{receiptSale.date}</strong>
+              </div>
+              <div className="flex justify-between text-slate-600">
+                <span>Forma de Pagamento:</span>
+                <strong className="text-slate-900 font-bold">{receiptSale.payment}</strong>
+              </div>
+              <div className="flex justify-between text-slate-600">
+                <span>Status da Produção:</span>
+                <strong className="text-emerald-600 font-bold">{receiptSale.status}</strong>
+              </div>
+
+              <div className="pt-2 border-t border-slate-200 space-y-1">
+                <span className="text-[10px] uppercase font-bold text-slate-500 block">Itens / Especificações</span>
+                <div className="p-2 rounded-xl bg-white border border-slate-200 text-slate-800 font-medium">
+                  {receiptSale.item}
+                  <div className="text-[10px] text-slate-500 mt-1 flex justify-between">
+                    <span>Filamento: {receiptSale.filament} ({receiptSale.grams})</span>
+                    <span>Tempo: {receiptSale.printHours}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-slate-200 flex justify-between items-center text-sm font-bold">
+                <span>VALOR TOTAL:</span>
+                <span className="font-mono text-lg text-emerald-600 font-black">
+                  {receiptSale.value}
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                onClick={() => handleSendWhatsApp(receiptSale)}
+                className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-md"
+              >
+                <Send className="w-4 h-4" />
+                <span>Enviar 2ª Via no WhatsApp</span>
+              </button>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>Imprimir Via</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReceiptSale(null)}
+                  className="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer"
+                >
+                  Fechar
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

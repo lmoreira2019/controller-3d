@@ -23,7 +23,12 @@ import {
   X, 
   Receipt,
   RotateCcw,
-  Store
+  Store,
+  History,
+  Calendar,
+  Wallet,
+  ArrowUpRight,
+  RefreshCw
 } from 'lucide-react';
 import { ProductItemData, ClientData, SalesOrderItem, UserProfile } from '../../types';
 import { DbService } from '../../services/dbService';
@@ -44,7 +49,11 @@ interface CartItem {
 export const PosExpressView: React.FC<PosExpressViewProps> = ({ isDark, user, onNavigateToProducts }) => {
   const [products, setProducts] = useState<ProductItemData[]>([]);
   const [clients, setClients] = useState<ClientData[]>([]);
+  const [salesHistory, setSalesHistory] = useState<SalesOrderItem[]>([]);
   const [loading, setLoading] = useState(true);
+
+  // PDV Sub-view: 'pos' (Nova Venda) or 'history' (Entradas do Caixa / Histórico)
+  const [activeSubTab, setActiveSubTab] = useState<'pos' | 'history'>('pos');
 
   // Search & Filter
   const [searchTerm, setSearchTerm] = useState('');
@@ -60,10 +69,10 @@ export const PosExpressView: React.FC<PosExpressViewProps> = ({ isDark, user, on
   const [paymentMethod, setPaymentMethod] = useState<'Pix' | 'Dinheiro' | 'Cartão de Débito' | 'Cartão de Crédito'>('Pix');
   const [cashGiven, setCashGiven] = useState<number | string>('');
 
-  // Receipt Modal State
+  // Receipt Modal State (For new sales or re-printing existing sales)
   const [completedSale, setCompletedSale] = useState<{
     id: string;
-    items: CartItem[];
+    items: Array<{ name: string; quantity: number; unitPrice: number; subtotal: number }>;
     total: number;
     subtotal: number;
     discount: number;
@@ -83,12 +92,14 @@ export const PosExpressView: React.FC<PosExpressViewProps> = ({ isDark, user, on
   const loadData = async () => {
     setLoading(true);
     try {
-      const [prods, clis] = await Promise.all([
+      const [prods, clis, sales] = await Promise.all([
         DbService.getProducts(),
-        DbService.getClients()
+        DbService.getClients(),
+        DbService.getSales()
       ]);
       setProducts(prods);
       setClients(clis);
+      setSalesHistory(sales);
     } catch (e) {
       console.error(e);
     } finally {
@@ -100,6 +111,20 @@ export const PosExpressView: React.FC<PosExpressViewProps> = ({ isDark, user, on
     setToastMsg(msg);
     setTimeout(() => setToastMsg(null), 3000);
   };
+
+  // Helper parse currency values
+  const parseVal = (valStr: string | number) => {
+    if (typeof valStr === 'number') return valStr;
+    return parseFloat(String(valStr).replace('R$', '').replace(/\./g, '').replace(',', '.').trim()) || 0;
+  };
+
+  const formatBRL = (val: number) => `R$ ${val.toFixed(2).replace('.', ',')}`;
+
+  // Cash Register Statistics (Entradas)
+  const totalRevenueAll = salesHistory.reduce((acc, s) => acc + parseVal(s.value), 0);
+  const totalPixRevenue = salesHistory.filter(s => s.payment.toLowerCase().includes('pix')).reduce((acc, s) => acc + parseVal(s.value), 0);
+  const totalCashRevenue = salesHistory.filter(s => s.payment.toLowerCase().includes('dinheiro')).reduce((acc, s) => acc + parseVal(s.value), 0);
+  const totalCardRevenue = salesHistory.filter(s => s.payment.toLowerCase().includes('cart') || s.payment.toLowerCase().includes('debito') || s.payment.toLowerCase().includes('credito')).reduce((acc, s) => acc + parseVal(s.value), 0);
 
   // Categories list
   const categories = ['all', ...Array.from(new Set(products.map(p => p.category || 'Geral')))];
@@ -202,35 +227,42 @@ export const PosExpressView: React.FC<PosExpressViewProps> = ({ isDark, user, on
       return;
     }
 
-    const saleId = `venda-${Date.now()}`;
+    const saleId = `#VND-${Date.now().toString().slice(-6)}`;
     const dateStr = new Date().toLocaleDateString('pt-BR');
+    const itemsDescription = cart.map(it => `${it.product.name} (x${it.quantity})`).join(', ');
+    const totalGrams = cart.reduce((acc, it) => acc + (it.product.weightGrams * it.quantity), 0);
+    const totalHours = cart.reduce((acc, it) => acc + (it.product.timeHours * it.quantity), 0);
 
-    // Create sales records
-    for (const item of cart) {
-      const saleRecord: SalesOrderItem = {
-        id: `${saleId}-${item.product.id}`,
-        client: customerName,
-        item: `${item.product.name} (x${item.quantity})`,
-        filament: item.product.filamentType || 'PLA',
-        grams: `${(item.product.weightGrams * item.quantity).toFixed(1)}g`,
-        printHours: `${(item.product.timeHours * item.quantity).toFixed(1)}h`,
-        value: `R$ ${item.subtotal.toFixed(2).replace('.', ',')}`,
-        status: 'Concluído',
-        date: dateStr,
-        payment: `${paymentMethod} (PDV)`,
-      };
+    const saleRecord: SalesOrderItem = {
+      id: saleId,
+      client: customerName,
+      item: itemsDescription,
+      filament: cart[0]?.product.filamentType || 'PLA',
+      grams: `${totalGrams.toFixed(1)}g`,
+      printHours: `${totalHours.toFixed(1)}h`,
+      value: `R$ ${finalTotalAmount.toFixed(2).replace('.', ',')}`,
+      status: 'Concluído',
+      date: dateStr,
+      payment: `${paymentMethod} (PDV)`,
+    };
 
-      try {
-        await DbService.saveSale(saleRecord);
-      } catch (err) {
-        console.error('Erro ao salvar venda no DbService:', err);
-      }
+    try {
+      await DbService.saveSale(saleRecord);
+      const updatedSales = await DbService.getSales();
+      setSalesHistory(updatedSales);
+    } catch (err) {
+      console.error('Erro ao salvar venda:', err);
     }
 
     // Set completed sale for receipt modal
     setCompletedSale({
       id: saleId,
-      items: [...cart],
+      items: cart.map(it => ({
+        name: it.product.name,
+        quantity: it.quantity,
+        unitPrice: it.unitPrice,
+        subtotal: it.subtotal,
+      })),
       total: finalTotalAmount,
       subtotal: subtotalAmount,
       discount: numDiscount,
@@ -250,19 +282,51 @@ export const PosExpressView: React.FC<PosExpressViewProps> = ({ isDark, user, on
     setCustomerPhone('');
   };
 
-  const formatBRL = (val: number) => `R$ ${val.toFixed(2).replace('.', ',')}`;
+  // Re-print existing sale from history
+  const handleReprintExistingSale = (sale: SalesOrderItem) => {
+    const numericTotal = parseVal(sale.value);
+    setCompletedSale({
+      id: sale.id,
+      items: [
+        {
+          name: sale.item,
+          quantity: 1,
+          unitPrice: numericTotal,
+          subtotal: numericTotal,
+        }
+      ],
+      total: numericTotal,
+      subtotal: numericTotal,
+      discount: 0,
+      paymentMethod: sale.payment,
+      customerName: sale.client,
+      customerPhone: '',
+      date: sale.date,
+      change: 0,
+    });
+  };
+
+  // Delete sale from history
+  const handleDeleteSale = async (id: string) => {
+    try {
+      await DbService.deleteSale(id);
+      const updated = await DbService.getSales();
+      setSalesHistory(updated);
+      showToast('Venda removida do caixa com sucesso.');
+    } catch (e) {
+      console.error(e);
+      showToast('Erro ao remover venda.');
+    }
+  };
 
   // WhatsApp receipt sender
-  const handleSendWhatsAppReceipt = () => {
+  const handleSendWhatsAppReceipt = (customPhone?: string) => {
     if (!completedSale) return;
-    const phoneClean = completedSale.customerPhone.replace(/\D/g, '');
-    if (!phoneClean) {
-      showToast('Nenhum telefone/WhatsApp informado para este cliente.');
-      return;
-    }
+    const phoneToUse = customPhone || completedSale.customerPhone;
+    const phoneClean = phoneToUse.replace(/\D/g, '');
 
     const itemsText = completedSale.items
-      .map(it => `• *${it.product.name}* (x${it.quantity}) — ${formatBRL(it.subtotal)}`)
+      .map(it => `• *${it.name}* (x${it.quantity}) — ${formatBRL(it.subtotal)}`)
       .join('\n');
 
     const msg = 
@@ -270,7 +334,7 @@ export const PosExpressView: React.FC<PosExpressViewProps> = ({ isDark, user, on
 ----------------------------------------
 👤 *Cliente:* ${completedSale.customerName}
 📅 *Data:* ${completedSale.date}
-📄 *Comprovante Nº:* #${completedSale.id.slice(-6)}
+📄 *Comprovante Nº:* ${completedSale.id}
 
 📦 *ITENS:*
 ${itemsText}
@@ -283,8 +347,17 @@ ${completedSale.discount > 0 ? `🏷️ *Desconto:* -${formatBRL(completedSale.d
 Obrigado pela preferência e boas impressões! ✨
 _${user.storeName || 'Impressões 3D Profissionais'}_`;
 
-    const url = `https://wa.me/55${phoneClean}?text=${encodeURIComponent(msg)}`;
-    window.open(url, '_blank');
+    if (phoneClean) {
+      const url = `https://wa.me/55${phoneClean}?text=${encodeURIComponent(msg)}`;
+      window.open(url, '_blank');
+    } else {
+      const promptPhone = window.prompt('Informe o número do WhatsApp do cliente com DDD (ex: 31999998888):');
+      if (promptPhone) {
+        const cleanPrompt = promptPhone.replace(/\D/g, '');
+        const url = `https://wa.me/55${cleanPrompt}?text=${encodeURIComponent(msg)}`;
+        window.open(url, '_blank');
+      }
+    }
   };
 
   return (
@@ -297,401 +370,551 @@ _${user.storeName || 'Impressões 3D Profissionais'}_`;
         </div>
       )}
 
-      {/* Header do PDV */}
-      <div className={`p-4 sm:p-5 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${
+      {/* HEADER DO PDV COM RESUMO DE ENTRADAS DO CAIXA */}
+      <div className={`p-4 sm:p-5 rounded-3xl border space-y-4 ${
         isDark ? 'bg-[#111827] border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-900 shadow-sm'
       }`}>
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 text-slate-950 flex items-center justify-center font-black shadow-md shadow-amber-500/20">
-            <ShoppingCart className="w-5 h-5 stroke-[2.5]" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-lg font-black tracking-tight">PDV Express • Balcão 3D</h1>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
-                Caixa Aberto
-              </span>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 text-slate-950 flex items-center justify-center font-black shadow-md shadow-amber-500/20">
+              <ShoppingCart className="w-5 h-5 stroke-[2.5]" />
             </div>
-            <p className="text-xs text-slate-400">Venda expressa, baixa no estoque e emissão de recibo em 3 cliques</p>
-          </div>
-        </div>
-
-        {/* Tabela de Preço Toggle (B2C Varejo / B2B Atacado) */}
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-slate-400 font-semibold hidden sm:inline">Tabela:</span>
-          <div className={`p-1 rounded-xl flex items-center gap-1 border ${
-            isDark ? 'bg-slate-900 border-slate-700' : 'bg-slate-100 border-slate-200'
-          }`}>
-            <button
-              type="button"
-              onClick={() => handleTogglePriceType('b2c')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                priceType === 'b2c' 
-                  ? 'bg-amber-500 text-slate-950 shadow-sm' 
-                  : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              🏷️ Varejo (B2C)
-            </button>
-            <button
-              type="button"
-              onClick={() => handleTogglePriceType('b2b')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                priceType === 'b2b' 
-                  ? 'bg-amber-500 text-slate-950 shadow-sm' 
-                  : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              📦 Atacado (B2B)
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Layout Grid: Catálogo à Esquerda (8 cols) + Carrinho/Caixa à Direita (4 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        
-        {/* =========================================================================
-            COLUNA ESQUERDA: CATÁLOGO DE PRODUTOS PARA VENDA
-           ========================================================================= */}
-        <div className="lg:col-span-7 xl:col-span-8 space-y-4">
-          {/* Barra de Busca e Categorias */}
-          <div className={`p-3 rounded-2xl border space-y-3 ${
-            isDark ? 'bg-[#111827] border-slate-800' : 'bg-white border-slate-200'
-          }`}>
-            <div className="relative">
-              <Search className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Buscar peça por nome, categoria ou filamento..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className={`w-full pl-10 pr-4 py-2 text-xs rounded-xl border focus:outline-none focus:border-amber-500 transition-colors ${
-                  isDark ? 'bg-slate-900 border-slate-700 text-white placeholder-slate-500' : 'bg-slate-50 border-slate-200 text-slate-900'
-                }`}
-              />
-            </div>
-
-            {/* Categorias Pills */}
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-              {categories.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`px-3 py-1 rounded-xl text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer ${
-                    selectedCategory === cat
-                      ? 'bg-amber-500 text-slate-950 font-extrabold shadow-sm'
-                      : isDark
-                      ? 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
-                      : 'bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200'
-                  }`}
-                >
-                  {cat === 'all' ? '✨ Todas as Peças' : cat}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Grid de Produtos */}
-          {loading ? (
-            <div className="p-12 text-center text-slate-500">Carregando catálogo de produtos...</div>
-          ) : filteredProducts.length === 0 ? (
-            <div className={`p-10 rounded-2xl border text-center space-y-3 ${
-              isDark ? 'bg-[#111827] border-slate-800 text-slate-400' : 'bg-white border-slate-200 text-slate-600'
-            }`}>
-              <Box className="w-10 h-10 mx-auto text-slate-500 opacity-60" />
-              <p className="text-sm font-semibold">Nenhum produto encontrado no catálogo.</p>
-              {onNavigateToProducts && (
-                <button
-                  type="button"
-                  onClick={onNavigateToProducts}
-                  className="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold hover:bg-amber-400 cursor-pointer shadow-md"
-                >
-                  + Cadastrar Novo Produto
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
-              {filteredProducts.map((product) => {
-                const currentPrice = priceType === 'b2c' 
-                  ? (product.priceB2C || product.priceB2B || 10) 
-                  : (product.priceB2B || product.priceB2C || 10);
-                
-                const inCartQty = cart.find(it => it.product.id === product.id)?.quantity || 0;
-
-                return (
-                  <div
-                    key={product.id}
-                    onClick={() => handleAddToCart(product)}
-                    className={`p-3.5 rounded-2xl border transition-all cursor-pointer group hover:scale-[1.02] flex flex-col justify-between relative ${
-                      inCartQty > 0
-                        ? 'border-amber-500 bg-amber-500/5 shadow-md shadow-amber-500/10'
-                        : isDark
-                        ? 'bg-[#111827] border-slate-800 hover:border-slate-700'
-                        : 'bg-white border-slate-200 hover:border-slate-300 shadow-xs'
-                    }`}
-                  >
-                    {inCartQty > 0 && (
-                      <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-amber-500 text-slate-950 font-black text-xs flex items-center justify-center shadow-md">
-                        {inCartQty}
-                      </span>
-                    )}
-
-                    <div className="space-y-1.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-amber-500">
-                        {product.category || 'Geral'}
-                      </span>
-                      <h3 className="text-xs font-bold text-slate-200 line-clamp-2 leading-snug group-hover:text-amber-400 transition-colors">
-                        {product.name}
-                      </h3>
-                      
-                      <div className="flex items-center gap-2 text-[10px] text-slate-400 font-mono pt-1">
-                        <span>⚖️ {product.weightGrams}g</span>
-                        <span>⏱️ {product.timeHours}h</span>
-                      </div>
-                    </div>
-
-                    <div className="mt-3 pt-2 border-t border-slate-800/60 flex items-center justify-between">
-                      <div>
-                        <span className="text-[9px] text-slate-400 block">Preço Unit.</span>
-                        <strong className="text-sm font-mono font-black text-emerald-400">
-                          {formatBRL(currentPrice)}
-                        </strong>
-                      </div>
-                      <div className="w-7 h-7 rounded-lg bg-amber-500 text-slate-950 flex items-center justify-center group-hover:scale-110 transition-transform shadow-xs">
-                        <Plus className="w-4 h-4 stroke-[3]" />
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* =========================================================================
-            COLUNA DIREITA: CARRINHO DO CAIXA & FINALIZAÇÃO
-           ========================================================================= */}
-        <div className="lg:col-span-5 xl:col-span-4 space-y-4">
-          <div className={`p-5 rounded-2xl border space-y-4 sticky top-16 ${
-            isDark ? 'bg-[#111827] border-slate-800' : 'bg-white border-slate-200 shadow-lg'
-          }`}>
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div>
               <div className="flex items-center gap-2">
-                <ShoppingCart className="w-4 h-4 text-amber-400" />
-                <h2 className="text-sm font-black uppercase tracking-wider text-white">Carrinho da Venda</h2>
+                <h1 className="text-lg font-black tracking-tight">PDV Express • Balcão 3D</h1>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+                  Caixa Aberto
+                </span>
               </div>
-              <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
-                {cart.reduce((acc, it) => acc + it.quantity, 0)} itens
-              </span>
+              <p className="text-xs text-slate-400">Venda expressa, controle de entradas do dia e emissão de comprovante</p>
             </div>
+          </div>
 
-            {/* Seleção de Cliente */}
-            <div className="space-y-1.5">
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                <User className="w-3.5 h-3.5 text-amber-400" />
-                <span>Cliente / Comprador:</span>
-              </label>
-              <select
-                value={selectedClientId}
-                onChange={(e) => handleSelectClient(e.target.value)}
-                className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:border-amber-500 font-medium ${
-                  isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+          {/* Alternador de Sub-Abas: Nova Venda vs Histórico de Entradas */}
+          <div className="flex items-center gap-2">
+            <div className={`p-1 rounded-2xl flex items-center gap-1 border ${
+              isDark ? 'bg-slate-900 border-slate-700' : 'bg-slate-100 border-slate-200'
+            }`}>
+              <button
+                type="button"
+                onClick={() => setActiveSubTab('pos')}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  activeSubTab === 'pos' 
+                    ? 'bg-amber-500 text-slate-950 shadow-sm' 
+                    : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <option value="">👤 Consumidor Balcão (Não Identificado)</option>
-                {clients.map(c => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} {c.phone ? `(${c.phone})` : ''}
-                  </option>
-                ))}
-              </select>
+                <ShoppingCart className="w-3.5 h-3.5" />
+                <span>Nova Venda</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveSubTab('history')}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  activeSubTab === 'history' 
+                    ? 'bg-amber-500 text-slate-950 shadow-sm' 
+                    : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <History className="w-3.5 h-3.5" />
+                <span>Entradas do Caixa ({salesHistory.length})</span>
+              </button>
             </div>
+          </div>
+        </div>
 
-            {/* Itens do Carrinho */}
-            <div className="max-h-60 overflow-y-auto space-y-2 pr-1 divide-y divide-slate-800/40">
-              {cart.length === 0 ? (
-                <div className="py-8 text-center text-slate-500 space-y-1">
-                  <ShoppingCart className="w-8 h-8 mx-auto opacity-30" />
-                  <p className="text-xs">Nenhuma peça adicionada ainda.</p>
-                  <p className="text-[10px] text-slate-600">Clique nos produtos ao lado para incluir na venda.</p>
-                </div>
-              ) : (
-                cart.map((item) => (
-                  <div key={item.product.id} className="pt-2 flex items-center justify-between gap-2 text-xs">
-                    <div className="flex-1 min-w-0">
-                      <strong className="block truncate text-slate-200">{item.product.name}</strong>
-                      <span className="text-[10px] text-slate-400 font-mono">
-                        {formatBRL(item.unitPrice)} un.
-                      </span>
-                    </div>
+        {/* BARRA DE ENTRADAS / RESUMO FINANCEIRO DO CAIXA */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-slate-800">
+          <div className="p-3 rounded-2xl bg-slate-900/90 border border-slate-800">
+            <span className="text-[10px] font-bold uppercase text-slate-400 block">Total de Entradas</span>
+            <strong className="text-base sm:text-lg font-mono font-black text-emerald-400">
+              {formatBRL(totalRevenueAll)}
+            </strong>
+            <span className="text-[10px] text-slate-500 block">{salesHistory.length} vendas registradas</span>
+          </div>
 
-                    {/* Quantidade Controls */}
-                    <div className="flex items-center gap-1 bg-slate-900 rounded-lg p-1 border border-slate-700">
-                      <button
-                        type="button"
-                        onClick={() => handleUpdateQty(item.product.id, -1)}
-                        className="p-1 rounded text-slate-400 hover:text-white cursor-pointer"
-                      >
-                        <Minus className="w-3 h-3" />
-                      </button>
-                      <span className="w-6 text-center font-mono font-bold text-white text-xs">
-                        {item.quantity}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleUpdateQty(item.product.id, 1)}
-                        className="p-1 rounded text-slate-400 hover:text-white cursor-pointer"
-                      >
-                        <Plus className="w-3 h-3" />
-                      </button>
-                    </div>
+          <div className="p-3 rounded-2xl bg-slate-900/90 border border-slate-800">
+            <span className="text-[10px] font-bold uppercase text-slate-400 block">Entradas em Pix</span>
+            <strong className="text-base sm:text-lg font-mono font-black text-cyan-400">
+              {formatBRL(totalPixRevenue)}
+            </strong>
+            <span className="text-[10px] text-slate-500 block">Transferências instantâneas</span>
+          </div>
 
-                    <strong className="w-20 text-right font-mono text-emerald-400">
-                      {formatBRL(item.subtotal)}
-                    </strong>
+          <div className="p-3 rounded-2xl bg-slate-900/90 border border-slate-800">
+            <span className="text-[10px] font-bold uppercase text-slate-400 block">Entradas em Dinheiro</span>
+            <strong className="text-base sm:text-lg font-mono font-black text-amber-400">
+              {formatBRL(totalCashRevenue)}
+            </strong>
+            <span className="text-[10px] text-slate-500 block">Gaveta do caixa</span>
+          </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveFromCart(item.product.id)}
-                      className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
-                      title="Remover"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-
-            {/* Desconto & Meio de Pagamento */}
-            {cart.length > 0 && (
-              <div className="space-y-3 pt-3 border-t border-slate-800">
-                {/* Desconto */}
-                <div className="flex items-center justify-between gap-3 text-xs">
-                  <label className="text-slate-400 font-semibold flex items-center gap-1">
-                    <Percent className="w-3.5 h-3.5 text-rose-400" />
-                    <span>Desconto (R$):</span>
-                  </label>
-                  <input
-                    type="number"
-                    step="0.50"
-                    min="0"
-                    placeholder="0,00"
-                    value={discountAmount}
-                    onChange={(e) => setDiscountAmount(e.target.value)}
-                    className="w-28 px-2 py-1 text-right text-xs font-mono font-bold rounded-lg border bg-slate-900 border-slate-700 text-rose-400"
-                  />
-                </div>
-
-                {/* Meio de Pagamento */}
-                <div className="space-y-1.5">
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Forma de Pagamento:
-                  </label>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {(['Pix', 'Dinheiro', 'Cartão de Débito', 'Cartão de Crédito'] as const).map((method) => (
-                      <button
-                        key={method}
-                        type="button"
-                        onClick={() => setPaymentMethod(method)}
-                        className={`p-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
-                          paymentMethod === method
-                            ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-xs'
-                            : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
-                        }`}
-                      >
-                        {method === 'Pix' && <QrCode className="w-3.5 h-3.5" />}
-                        {method === 'Dinheiro' && <DollarSign className="w-3.5 h-3.5" />}
-                        {method.includes('Cartão') && <CreditCard className="w-3.5 h-3.5" />}
-                        <span>{method}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Dinheiro - Troco */}
-                {paymentMethod === 'Dinheiro' && (
-                  <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-700 space-y-2 text-xs">
-                    <div className="flex justify-between items-center">
-                      <span className="text-slate-400">Valor Recebido:</span>
-                      <input
-                        type="number"
-                        step="1.00"
-                        min="0"
-                        placeholder="R$ 0,00"
-                        value={cashGiven}
-                        onChange={(e) => setCashGiven(e.target.value)}
-                        className="w-28 px-2 py-1 text-right font-mono font-bold rounded-lg border bg-slate-950 border-slate-700 text-white"
-                      />
-                    </div>
-                    {numCashGiven > finalTotalAmount && (
-                      <div className="flex justify-between items-center pt-1 border-t border-slate-800 text-emerald-400 font-bold">
-                        <span>Troco a Devolver:</span>
-                        <span className="font-mono text-sm">{formatBRL(cashChange)}</span>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Pix Key Display */}
-                {paymentMethod === 'Pix' && user.defaultPixKey && (
-                  <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs flex items-center justify-between">
-                    <div>
-                      <span className="text-[10px] text-emerald-400 font-bold uppercase block">Chave Pix da Loja:</span>
-                      <strong className="font-mono text-emerald-300 text-xs">{user.defaultPixKey}</strong>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard.writeText(user.defaultPixKey);
-                        showToast('Chave Pix copiada para a área de transferência!');
-                      }}
-                      className="px-2 py-1 rounded bg-emerald-500 text-slate-950 text-[10px] font-bold cursor-pointer"
-                    >
-                      Copiar
-                    </button>
-                  </div>
-                )}
-
-                {/* Resumo e Botão de Finalização */}
-                <div className="pt-3 border-t border-slate-800 space-y-2">
-                  <div className="flex justify-between text-xs text-slate-400">
-                    <span>Subtotal:</span>
-                    <span className="font-mono">{formatBRL(subtotalAmount)}</span>
-                  </div>
-                  {numDiscount > 0 && (
-                    <div className="flex justify-between text-xs text-rose-400">
-                      <span>Desconto Aplicado:</span>
-                      <span className="font-mono">-{formatBRL(numDiscount)}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between items-center text-sm font-bold text-white pt-1 border-t border-slate-800">
-                    <span>TOTAL A PAGAR:</span>
-                    <span className="font-mono text-xl font-black text-amber-400">
-                      {formatBRL(finalTotalAmount)}
-                    </span>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleCompleteSale}
-                    className="w-full py-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-400 hover:from-emerald-400 hover:to-emerald-300 text-slate-950 font-black text-sm uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-emerald-950/40 transition-all hover:scale-[1.01]"
-                  >
-                    <CheckCircle2 className="w-5 h-5 stroke-[2.5]" />
-                    <span>Finalizar Venda Express</span>
-                  </button>
-                </div>
-              </div>
-            )}
+          <div className="p-3 rounded-2xl bg-slate-900/90 border border-slate-800">
+            <span className="text-[10px] font-bold uppercase text-slate-400 block">Entradas em Cartão</span>
+            <strong className="text-base sm:text-lg font-mono font-black text-purple-400">
+              {formatBRL(totalCardRevenue)}
+            </strong>
+            <span className="text-[10px] text-slate-500 block">Débito & Crédito</span>
           </div>
         </div>
       </div>
 
       {/* =========================================================================
-          MODAL DE RECIBO / COMPROVANTE DE VENDA
+          ABA 1: BALCÃO / NOVA VENDA EXPRESS
+         ========================================================================= */}
+      {activeSubTab === 'pos' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          
+          {/* COLUNA ESQUERDA: CATÁLOGO DE PRODUTOS PARA VENDA */}
+          <div className="lg:col-span-7 xl:col-span-8 space-y-4">
+            <div className={`p-3 rounded-2xl border space-y-3 ${
+              isDark ? 'bg-[#111827] border-slate-800' : 'bg-white border-slate-200'
+            }`}>
+              <div className="flex items-center justify-between gap-3">
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
+                  <input
+                    type="text"
+                    placeholder="Buscar peça por nome, categoria ou filamento..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className={`w-full pl-10 pr-4 py-2 text-xs rounded-xl border focus:outline-none focus:border-amber-500 transition-colors ${
+                      isDark ? 'bg-slate-900 border-slate-700 text-white placeholder-slate-500' : 'bg-slate-50 border-slate-200 text-slate-900'
+                    }`}
+                  />
+                </div>
+
+                {/* Alternador Varejo / Atacado */}
+                <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-700">
+                  <button
+                    type="button"
+                    onClick={() => handleTogglePriceType('b2c')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all ${
+                      priceType === 'b2c' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'
+                    }`}
+                  >
+                    Varejo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleTogglePriceType('b2b')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all ${
+                      priceType === 'b2b' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'
+                    }`}
+                  >
+                    Atacado
+                  </button>
+                </div>
+              </div>
+
+              {/* Categorias */}
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                {categories.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat)}
+                    className={`px-3 py-1 rounded-xl text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer ${
+                      selectedCategory === cat
+                        ? 'bg-amber-500 text-slate-950 font-extrabold shadow-sm'
+                        : isDark
+                        ? 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                        : 'bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200'
+                    }`}
+                  >
+                    {cat === 'all' ? '✨ Todas as Peças' : cat}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Grid de Produtos */}
+            {loading ? (
+              <div className="p-12 text-center text-slate-500">Carregando catálogo de produtos...</div>
+            ) : filteredProducts.length === 0 ? (
+              <div className={`p-10 rounded-2xl border text-center space-y-3 ${
+                isDark ? 'bg-[#111827] border-slate-800 text-slate-400' : 'bg-white border-slate-200 text-slate-600'
+              }`}>
+                <Box className="w-10 h-10 mx-auto text-slate-500 opacity-60" />
+                <p className="text-sm font-semibold">Nenhum produto cadastrado.</p>
+                {onNavigateToProducts && (
+                  <button
+                    type="button"
+                    onClick={onNavigateToProducts}
+                    className="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold hover:bg-amber-400 cursor-pointer shadow-md"
+                  >
+                    + Cadastrar Produto no Catálogo
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
+                {filteredProducts.map((product) => {
+                  const currentPrice = priceType === 'b2c' 
+                    ? (product.priceB2C || product.priceB2B || 10) 
+                    : (product.priceB2B || product.priceB2C || 10);
+                  
+                  const inCartQty = cart.find(it => it.product.id === product.id)?.quantity || 0;
+
+                  return (
+                    <div
+                      key={product.id}
+                      onClick={() => handleAddToCart(product)}
+                      className={`p-3.5 rounded-2xl border transition-all cursor-pointer group hover:scale-[1.02] flex flex-col justify-between relative ${
+                        inCartQty > 0
+                          ? 'border-amber-500 bg-amber-500/5 shadow-md shadow-amber-500/10'
+                          : isDark
+                          ? 'bg-[#111827] border-slate-800 hover:border-slate-700'
+                          : 'bg-white border-slate-200 hover:border-slate-300 shadow-xs'
+                      }`}
+                    >
+                      {inCartQty > 0 && (
+                        <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-amber-500 text-slate-950 font-black text-xs flex items-center justify-center shadow-md">
+                          {inCartQty}
+                        </span>
+                      )}
+
+                      <div className="space-y-1.5">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-amber-500">
+                          {product.category || 'Geral'}
+                        </span>
+                        <h3 className="text-xs font-bold text-slate-200 line-clamp-2 leading-snug group-hover:text-amber-400 transition-colors">
+                          {product.name}
+                        </h3>
+                        
+                        <div className="flex items-center gap-2 text-[10px] text-slate-400 font-mono pt-1">
+                          <span>⚖️ {product.weightGrams}g</span>
+                          <span>⏱️ {product.timeHours}h</span>
+                        </div>
+                      </div>
+
+                      <div className="mt-3 pt-2 border-t border-slate-800/60 flex items-center justify-between">
+                        <div>
+                          <span className="text-[9px] text-slate-400 block">Preço Unit.</span>
+                          <strong className="text-sm font-mono font-black text-emerald-400">
+                            {formatBRL(currentPrice)}
+                          </strong>
+                        </div>
+                        <div className="w-7 h-7 rounded-lg bg-amber-500 text-slate-950 flex items-center justify-center group-hover:scale-110 transition-transform shadow-xs">
+                          <Plus className="w-4 h-4 stroke-[3]" />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* COLUNA DIREITA: CARRINHO DO CAIXA & FINALIZAÇÃO */}
+          <div className="lg:col-span-5 xl:col-span-4 space-y-4">
+            <div className={`p-5 rounded-3xl border space-y-4 sticky top-16 ${
+              isDark ? 'bg-[#111827] border-slate-800' : 'bg-white border-slate-200 shadow-lg'
+            }`}>
+              <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+                <div className="flex items-center gap-2">
+                  <ShoppingCart className="w-4 h-4 text-amber-400" />
+                  <h2 className="text-sm font-black uppercase tracking-wider text-white">Carrinho da Venda</h2>
+                </div>
+                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
+                  {cart.reduce((acc, it) => acc + it.quantity, 0)} itens
+                </span>
+              </div>
+
+              {/* Seleção de Cliente */}
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                  <User className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Cliente / Comprador:</span>
+                </label>
+                <select
+                  value={selectedClientId}
+                  onChange={(e) => handleSelectClient(e.target.value)}
+                  className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:border-amber-500 font-medium ${
+                    isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                  }`}
+                >
+                  <option value="">👤 Consumidor Balcão (Não Identificado)</option>
+                  {clients.map(c => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} {c.phone ? `(${c.phone})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Itens do Carrinho */}
+              <div className="max-h-60 overflow-y-auto space-y-2 pr-1 divide-y divide-slate-800/40">
+                {cart.length === 0 ? (
+                  <div className="py-8 text-center text-slate-500 space-y-1">
+                    <ShoppingCart className="w-8 h-8 mx-auto opacity-30" />
+                    <p className="text-xs">Nenhuma peça adicionada ainda.</p>
+                    <p className="text-[10px] text-slate-600">Clique nos produtos ao lado para incluir na venda.</p>
+                  </div>
+                ) : (
+                  cart.map((item) => (
+                    <div key={item.product.id} className="pt-2 flex items-center justify-between gap-2 text-xs">
+                      <div className="flex-1 min-w-0">
+                        <strong className="block truncate text-slate-200">{item.product.name}</strong>
+                        <span className="text-[10px] text-slate-400 font-mono">
+                          {formatBRL(item.unitPrice)} un.
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1 bg-slate-900 rounded-lg p-1 border border-slate-700">
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateQty(item.product.id, -1)}
+                          className="p-1 rounded text-slate-400 hover:text-white cursor-pointer"
+                        >
+                          <Minus className="w-3 h-3" />
+                        </button>
+                        <span className="w-6 text-center font-mono font-bold text-white text-xs">
+                          {item.quantity}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateQty(item.product.id, 1)}
+                          className="p-1 rounded text-slate-400 hover:text-white cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" />
+                        </button>
+                      </div>
+
+                      <strong className="w-20 text-right font-mono text-emerald-400">
+                        {formatBRL(item.subtotal)}
+                      </strong>
+
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveFromCart(item.product.id)}
+                        className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
+                        title="Remover"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* Desconto & Meio de Pagamento */}
+              {cart.length > 0 && (
+                <div className="space-y-3 pt-3 border-t border-slate-800">
+                  <div className="flex items-center justify-between gap-3 text-xs">
+                    <label className="text-slate-400 font-semibold flex items-center gap-1">
+                      <Percent className="w-3.5 h-3.5 text-rose-400" />
+                      <span>Desconto (R$):</span>
+                    </label>
+                    <input
+                      type="number"
+                      step="0.50"
+                      min="0"
+                      placeholder="0,00"
+                      value={discountAmount}
+                      onChange={(e) => setDiscountAmount(e.target.value)}
+                      className="w-28 px-2 py-1 text-right text-xs font-mono font-bold rounded-lg border bg-slate-900 border-slate-700 text-rose-400"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      Forma de Pagamento:
+                    </label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {(['Pix', 'Dinheiro', 'Cartão de Débito', 'Cartão de Crédito'] as const).map((method) => (
+                        <button
+                          key={method}
+                          type="button"
+                          onClick={() => setPaymentMethod(method)}
+                          className={`p-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
+                            paymentMethod === method
+                              ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-xs font-black'
+                              : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
+                          }`}
+                        >
+                          {method === 'Pix' && <QrCode className="w-3.5 h-3.5" />}
+                          {method === 'Dinheiro' && <DollarSign className="w-3.5 h-3.5" />}
+                          {method.includes('Cartão') && <CreditCard className="w-3.5 h-3.5" />}
+                          <span>{method}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {paymentMethod === 'Dinheiro' && (
+                    <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-700 space-y-2 text-xs">
+                      <div className="flex justify-between items-center">
+                        <span className="text-slate-400">Valor Recebido:</span>
+                        <input
+                          type="number"
+                          step="1.00"
+                          min="0"
+                          placeholder="R$ 0,00"
+                          value={cashGiven}
+                          onChange={(e) => setCashGiven(e.target.value)}
+                          className="w-28 px-2 py-1 text-right font-mono font-bold rounded-lg border bg-slate-950 border-slate-700 text-white"
+                        />
+                      </div>
+                      {numCashGiven > finalTotalAmount && (
+                        <div className="flex justify-between items-center pt-1 border-t border-slate-800 text-emerald-400 font-bold">
+                          <span>Troco a Devolver:</span>
+                          <span className="font-mono text-sm">{formatBRL(cashChange)}</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {paymentMethod === 'Pix' && user.defaultPixKey && (
+                    <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs flex items-center justify-between">
+                      <div>
+                        <span className="text-[10px] text-emerald-400 font-bold uppercase block">Chave Pix da Loja:</span>
+                        <strong className="font-mono text-emerald-300 text-xs">{user.defaultPixKey}</strong>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(user.defaultPixKey);
+                          showToast('Chave Pix copiada para a área de transferência!');
+                        }}
+                        className="px-2 py-1 rounded bg-emerald-500 text-slate-950 text-[10px] font-bold cursor-pointer"
+                      >
+                        Copiar
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="pt-3 border-t border-slate-800 space-y-2">
+                    <div className="flex justify-between text-xs text-slate-400">
+                      <span>Subtotal:</span>
+                      <span className="font-mono">{formatBRL(subtotalAmount)}</span>
+                    </div>
+                    {numDiscount > 0 && (
+                      <div className="flex justify-between text-xs text-rose-400">
+                        <span>Desconto Aplicado:</span>
+                        <span className="font-mono">-{formatBRL(numDiscount)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between items-center text-sm font-bold text-white pt-1 border-t border-slate-800">
+                      <span>TOTAL A PAGAR:</span>
+                      <span className="font-mono text-xl font-black text-amber-400">
+                        {formatBRL(finalTotalAmount)}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleCompleteSale}
+                      className="w-full py-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-400 hover:from-emerald-400 hover:to-emerald-300 text-slate-950 font-black text-sm uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-emerald-950/40 transition-all hover:scale-[1.01]"
+                    >
+                      <CheckCircle2 className="w-5 h-5 stroke-[2.5]" />
+                      <span>Finalizar Venda Express</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          ABA 2: ENTRADAS DO CAIXA / HISTÓRICO DE VENDAS & REIMPRESSÃO
+         ========================================================================= */}
+      {activeSubTab === 'history' && (
+        <div className="space-y-4">
+          <div className={`p-4 rounded-3xl border flex items-center justify-between gap-3 ${
+            isDark ? 'bg-[#111827] border-slate-800' : 'bg-white border-slate-200'
+          }`}>
+            <div className="flex items-center gap-2">
+              <History className="w-5 h-5 text-amber-400" />
+              <h2 className="text-sm font-bold text-white uppercase tracking-wider">
+                Todas as Entradas Registradas ({salesHistory.length})
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={loadData}
+              className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white text-xs font-bold cursor-pointer border border-slate-700 flex items-center gap-1.5"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Atualizar Entradas</span>
+            </button>
+          </div>
+
+          {salesHistory.length === 0 ? (
+            <div className={`p-12 rounded-3xl border text-center space-y-2 ${
+              isDark ? 'bg-[#111827] border-slate-800 text-slate-400' : 'bg-white border-slate-200'
+            }`}>
+              <Receipt className="w-12 h-12 mx-auto text-slate-500 opacity-40" />
+              <h3 className="text-sm font-bold text-slate-200">Nenhuma entrada no caixa ainda</h3>
+              <p className="text-xs text-slate-500">Realize vendas na aba "Nova Venda" para que fiquem registradas aqui.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+              {salesHistory.map((sale) => (
+                <div
+                  key={sale.id}
+                  className={`p-4 rounded-3xl border transition-all space-y-3 ${
+                    isDark ? 'bg-[#111827] border-slate-800 hover:border-slate-700' : 'bg-white border-slate-200 shadow-sm'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2 pb-2 border-b border-slate-800">
+                    <div>
+                      <span className="font-mono text-[11px] font-black text-amber-400 block">{sale.id}</span>
+                      <strong className="text-xs text-slate-200 block">{sale.client}</strong>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                      {sale.status}
+                    </span>
+                  </div>
+
+                  <div className="space-y-1 text-xs">
+                    <p className="text-slate-300 line-clamp-2 font-medium">📦 {sale.item}</p>
+                    <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
+                      <span>💳 {sale.payment}</span>
+                      <span>📅 {sale.date}</span>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between">
+                    <div>
+                      <span className="text-[10px] text-slate-500 block uppercase">Valor Pago</span>
+                      <strong className="text-base font-mono font-black text-emerald-400">{sale.value}</strong>
+                    </div>
+
+                    {/* Botões de Ação: Reimprimir e Reenviar WhatsApp */}
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleReprintExistingSale(sale)}
+                        className="px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1 cursor-pointer shadow-sm"
+                        title="Reimprimir Comprovante da Venda"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>Reimprimir</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSale(sale.id)}
+                        className="p-1.5 rounded-xl text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
+                        title="Excluir Venda"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* =========================================================================
+          MODAL DE RECIBO / COMPROVANTE DE VENDA & REIMPRESSÃO (TÉRMICA / A4)
          ========================================================================= */}
       {completedSale && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
@@ -701,27 +924,27 @@ _${user.storeName || 'Impressões 3D Profissionais'}_`;
               <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-2">
                 <Check className="w-6 h-6 stroke-[3]" />
               </div>
-              <h2 className="text-lg font-black text-slate-900">Venda Concluída com Sucesso!</h2>
-              <p className="text-xs text-slate-500">{user.storeName || 'Controller 3D'} • Recibo #{completedSale.id.slice(-6)}</p>
+              <h2 className="text-lg font-black text-slate-900">Comprovante de Compra</h2>
+              <p className="text-xs text-slate-600 font-bold">{user.storeName || 'Controller 3D'} • Recibo {completedSale.id}</p>
               <p className="text-[11px] text-slate-400">{completedSale.date}</p>
             </div>
 
             {/* Recibo Dados */}
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs font-sans">
               <div className="flex justify-between text-slate-600">
                 <span>Cliente:</span>
-                <strong className="text-slate-900">{completedSale.customerName}</strong>
+                <strong className="text-slate-900 font-bold">{completedSale.customerName}</strong>
               </div>
               <div className="flex justify-between text-slate-600">
                 <span>Pagamento:</span>
-                <strong className="text-slate-900">{completedSale.paymentMethod}</strong>
+                <strong className="text-slate-900 font-bold">{completedSale.paymentMethod}</strong>
               </div>
 
               {/* Itens */}
-              <div className="pt-2 border-t border-slate-200 space-y-1">
+              <div className="pt-2 border-t border-slate-200 space-y-1.5">
                 {completedSale.items.map((it, idx) => (
                   <div key={idx} className="flex justify-between text-[11px]">
-                    <span className="text-slate-700">{it.product.name} (x{it.quantity})</span>
+                    <span className="text-slate-700 font-medium">{it.name} (x{it.quantity})</span>
                     <span className="font-mono font-bold text-slate-900">{formatBRL(it.subtotal)}</span>
                   </div>
                 ))}
@@ -730,7 +953,7 @@ _${user.storeName || 'Impressões 3D Profissionais'}_`;
               {/* Total */}
               <div className="pt-2 border-t border-slate-200 flex justify-between items-center text-sm font-bold">
                 <span>TOTAL PAGO:</span>
-                <span className="font-mono text-base text-emerald-600 font-black">
+                <span className="font-mono text-lg text-emerald-600 font-black">
                   {formatBRL(completedSale.total)}
                 </span>
               </div>
@@ -742,34 +965,32 @@ _${user.storeName || 'Impressões 3D Profissionais'}_`;
               )}
             </div>
 
-            {/* Ações do Recibo */}
+            {/* Ações do Recibo: Envio no WhatsApp e Impressão Direta */}
             <div className="space-y-2 pt-2">
-              {completedSale.customerPhone && (
-                <button
-                  type="button"
-                  onClick={handleSendWhatsAppReceipt}
-                  className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-md"
-                >
-                  <Send className="w-4 h-4" />
-                  <span>Enviar Comprovante no WhatsApp</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => handleSendWhatsAppReceipt()}
+                className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-md"
+              >
+                <Send className="w-4 h-4" />
+                <span>Enviar Comprovante no WhatsApp</span>
+              </button>
 
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
                 >
                   <Printer className="w-4 h-4" />
-                  <span>Imprimir</span>
+                  <span>Imprimir Via</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setCompletedSale(null)}
                   className="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer"
                 >
-                  Nova Venda
+                  Fechar
                 </button>
               </div>
             </div>
