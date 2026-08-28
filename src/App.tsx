@@ -38,6 +38,15 @@ export const App: React.FC = () => {
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<TopProductItem | null>(null);
 
+  // Sync dark class on document element
+  useEffect(() => {
+    if (isDark) {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+  }, [isDark]);
+
   // Sync Supabase Auth state if configured
   useEffect(() => {
     if (isSupabaseConfigured()) {
