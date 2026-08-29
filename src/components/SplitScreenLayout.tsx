@@ -71,9 +71,9 @@ export const SplitScreenLayout: React.FC<SplitScreenLayoutProps> = ({
         <div className="flex-1 overflow-y-auto overscroll-contain">
           {activeTab === 'home' ? (
             <DashboardView 
-              data={data} 
-              theme="dark" 
-              onSelectProduct={onSelectProduct} 
+              isDark={true}
+              user={data.user}
+              onNavigateTab={onSelectTab}
             />
           ) : (
             <TabViews
@@ -111,9 +111,9 @@ export const SplitScreenLayout: React.FC<SplitScreenLayoutProps> = ({
         <div className="flex-1 overflow-y-auto overscroll-contain">
           {activeTab === 'home' ? (
             <DashboardView 
-              data={data} 
-              theme="light" 
-              onSelectProduct={onSelectProduct} 
+              isDark={false}
+              user={data.user}
+              onNavigateTab={onSelectTab}
             />
           ) : (
             <TabViews
@@ -159,10 +159,9 @@ export const SplitScreenLayout: React.FC<SplitScreenLayoutProps> = ({
           >
             {activeTab === 'home' ? (
               <DashboardView 
-                data={data} 
-                theme="dark" 
-                isSplitColumn={true} 
-                onSelectProduct={onSelectProduct} 
+                isDark={true}
+                user={data.user}
+                onNavigateTab={onSelectTab}
               />
             ) : (
               <TabViews
@@ -203,10 +202,9 @@ export const SplitScreenLayout: React.FC<SplitScreenLayoutProps> = ({
           >
             {activeTab === 'home' ? (
               <DashboardView 
-                data={data} 
-                theme="light" 
-                isSplitColumn={true} 
-                onSelectProduct={onSelectProduct} 
+                isDark={false}
+                user={data.user}
+                onNavigateTab={onSelectTab}
               />
             ) : (
               <TabViews
