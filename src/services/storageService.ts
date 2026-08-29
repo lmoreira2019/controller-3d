@@ -258,7 +258,24 @@ export const StorageService = {
     return null;
   },
 
-  // Reset all local storage
+  // Reset user data only (keeps auth session key)
+  resetUserDataOnly(): void {
+    try {
+      localStorage.removeItem(STORAGE_KEY_DATA);
+      localStorage.removeItem('controller_3d_products_v2');
+      localStorage.removeItem('controller_3d_clients_v2');
+      localStorage.removeItem('controller_3d_filaments_v2');
+      localStorage.removeItem('controller_3d_packaging_v2');
+      localStorage.removeItem('controller_3d_hardware_v2');
+      localStorage.removeItem('controller_3d_sales_v2');
+      localStorage.removeItem('controller_3d_quotes_v2');
+      localStorage.removeItem('controller_3d_notifications_v2');
+    } catch (e) {
+      console.error('Error resetting user data:', e);
+    }
+  },
+
+  // Reset all local storage (Full cleanup on logout / forced revocation)
   resetAllData(): void {
     try {
       localStorage.removeItem(STORAGE_KEY_DATA);
@@ -268,6 +285,14 @@ export const StorageService = {
       localStorage.removeItem(STORAGE_KEY_SUPPLIES);
       localStorage.removeItem(STORAGE_KEY_ORDERS);
       localStorage.removeItem(STORAGE_KEY_QUOTES);
+      localStorage.removeItem('controller_3d_products_v2');
+      localStorage.removeItem('controller_3d_clients_v2');
+      localStorage.removeItem('controller_3d_filaments_v2');
+      localStorage.removeItem('controller_3d_packaging_v2');
+      localStorage.removeItem('controller_3d_hardware_v2');
+      localStorage.removeItem('controller_3d_sales_v2');
+      localStorage.removeItem('controller_3d_quotes_v2');
+      localStorage.removeItem('controller_3d_notifications_v2');
     } catch (e) {
       console.error('Error resetting data:', e);
     }

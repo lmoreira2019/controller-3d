@@ -36,11 +36,13 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = React.useState(false);
   const unreadCount = notifications.filter(n => !n.isRead).length;
 
-  const isAdmin = user.role?.toLowerCase().includes('admin') || 
-                  user.email?.toLowerCase().includes('admin') || 
-                  user.email?.toLowerCase().includes('lucas') ||
-                  user.name?.toLowerCase().includes('lucas') ||
-                  StorageService.getAuthSession()?.isAdmin;
+  const authSession = StorageService.getAuthSession();
+  const isAdmin = user.role === 'master_admin' || 
+                  user.role === 'admin' || 
+                  user.role === 'Criador & Administrador Master' ||
+                  user.email?.toLowerCase() === 'lucas.ramos.moreira@gmail.com' ||
+                  user.email?.toLowerCase() === 'lmoreira2019@gmail.com' ||
+                  Boolean(authSession?.isAdmin);
 
   const navPills: Array<{ key: TabKey; label: string }> = [
     { key: 'home', label: '🏠 Início' },

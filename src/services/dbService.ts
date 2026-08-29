@@ -8,7 +8,8 @@ import {
   SalesOrderItem, 
   QuoteData, 
   UserProfile, 
-  SystemNotification 
+  SystemNotification,
+  AdminProfileRecord
 } from '../types';
 import { 
   initialProductsList, 
@@ -521,6 +522,159 @@ export const DbService = {
     const current = await this.getSales();
     const updated = current.filter(s => s.id !== id);
     localStorage.setItem(STORAGE_KEYS.SALES, JSON.stringify(updated));
+  },
+
+  // ============================================================================
+  // PROFILES / USER MANAGEMENT (MASTER ADMIN & AUTH)
+  // ============================================================================
+  async getAllProfiles(): Promise<AdminProfileRecord[]> {
+    if (isSupabaseConfigured()) {
+      try {
+        const { data, error } = await supabase
+          .from('profiles')
+          .select('*')
+          .order('created_at', { ascending: false });
+
+        if (!error && data) {
+          return data.map((row: any) => ({
+            id: row.id,
+            name: row.name || 'Sem Nome',
+            email: row.email || '',
+            storeName: row.store_name || 'Sem Loja',
+            role: row.role || 'user',
+            status: (row.status || (row.is_blocked ? 'blocked' : 'active')) as any,
+            isBlocked: Boolean(row.is_blocked),
+            blockedReason: row.blocked_reason || '',
+            licenseKey: row.license_key || '',
+            licenseType: row.license_type || 'Demonstração',
+            licenseStatus: row.license_status || 'active',
+            createdAt: row.created_at ? new Date(row.created_at).toLocaleDateString('pt-BR') : '',
+            updatedAt: row.updated_at ? new Date(row.updated_at).toLocaleDateString('pt-BR') : '',
+          }));
+        }
+      } catch (err) {
+        console.warn('Erro ao buscar perfis do Supabase:', err);
+      }
+    }
+    return [];
+  },
+
+  async toggleBlockProfile(
+    profileId: string, 
+    isBlocked: boolean, 
+    reason: string = 'Bloqueado pelo administrador'
+  ): Promise<{ success: boolean; message: string }> {
+    if (!isSupabaseConfigured()) {
+      return { success: false, message: 'Supabase não está configurado.' };
+    }
+
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          is_blocked: isBlocked,
+          status: isBlocked ? 'blocked' : 'active',
+          blocked_reason: isBlocked ? reason : '',
+          blocked_at: isBlocked ? new Date().toISOString() : null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', profileId);
+
+      if (error) {
+        return { success: false, message: error.message };
+      }
+
+      return { 
+        success: true, 
+        message: isBlocked ? 'Usuário bloqueado com sucesso!' : 'Usuário desbloqueado com sucesso!' 
+      };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Erro ao alterar status de bloqueio.' };
+    }
+  },
+
+  async deleteProfile(profileId: string): Promise<{ success: boolean; message: string }> {
+    if (!isSupabaseConfigured()) {
+      return { success: false, message: 'Supabase não está configurado.' };
+    }
+
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .delete()
+        .eq('id', profileId);
+
+      if (error) {
+        return { success: false, message: error.message };
+      }
+
+      return { success: true, message: 'Perfil de usuário excluído com sucesso!' };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Erro ao excluir perfil.' };
+    }
+  },
+
+  async updateProfilePlan(
+    profileId: string, 
+    planType: 'Vitalícia Pro' | 'Anual Pro' | 'Mensal Pro' | 'Demonstração',
+    licenseKey?: string
+  ): Promise<{ success: boolean; message: string }> {
+    if (!isSupabaseConfigured()) {
+      return { success: false, message: 'Supabase não está configurado.' };
+    }
+
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          license_type: planType,
+          license_key: licenseKey || (planType === 'Vitalícia Pro' ? 'CTR-3D-PRO-LIFETIME' : `CTR-3D-${Date.now()}`),
+          license_status: 'active',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', profileId);
+
+      if (error) {
+        return { success: false, message: error.message };
+      }
+
+      return { success: true, message: `Plano atualizado para ${planType}!` };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Erro ao atualizar plano.' };
+    }
+  },
+
+  async syncUserProfile(user: UserProfile): Promise<boolean> {
+    if (!isSupabaseConfigured()) return false;
+    try {
+      const { data: { user: authUser } } = await supabase.auth.getUser();
+      if (!authUser) return false;
+
+      await supabase.from('profiles').upsert({
+        id: authUser.id,
+        name: user.name,
+        email: user.email,
+        avatar_initial: user.avatarInitial || 'M',
+        avatar_color: user.avatarColor || '#F59E0B',
+        store_name: user.storeName,
+        store_slogan: user.storeSlogan || '',
+        store_phone: user.storePhone || '',
+        store_email: user.storeEmail || '',
+        store_document: user.storeDocument || '',
+        store_city: user.storeCity || '',
+        store_address: user.storeAddress || '',
+        store_logo_url: user.storeLogoUrl || '',
+        default_pix_key: user.defaultPixKey || '',
+        default_warranty_terms: user.defaultWarrantyTerms || '',
+        default_care_instructions: user.defaultCareInstructions || '',
+        default_delivery_days: user.defaultDeliveryDays || 5,
+        updated_at: new Date().toISOString(),
+      });
+      return true;
+    } catch (err) {
+      console.warn('Erro ao sincronizar perfil no Supabase:', err);
+      return false;
+    }
   },
 
   // ============================================================================

@@ -17,7 +17,11 @@ CREATE TABLE IF NOT EXISTS public.profiles (
     email TEXT NOT NULL DEFAULT '',
     avatar_initial TEXT DEFAULT 'M',
     avatar_color TEXT DEFAULT '#F59E0B',
-    role TEXT DEFAULT 'Operador & Gestor 3D',
+    role TEXT DEFAULT 'user', -- 'master_admin', 'admin', 'user'
+    status TEXT DEFAULT 'active', -- 'active', 'blocked', 'suspended', 'deleted'
+    is_blocked BOOLEAN DEFAULT FALSE,
+    blocked_reason TEXT DEFAULT '',
+    blocked_at TIMESTAMP WITH TIME ZONE,
     store_name TEXT NOT NULL DEFAULT 'Minha Loja 3D',
     store_slogan TEXT DEFAULT 'Impressão 3D & Prototipagem',
     store_phone TEXT DEFAULT '',
@@ -31,10 +35,31 @@ CREATE TABLE IF NOT EXISTS public.profiles (
     default_care_instructions TEXT DEFAULT 'Peças em PLA não devem ser expostas a temperaturas superiores a 60°C ou luz solar direta contínua.',
     default_delivery_days INTEGER DEFAULT 5,
     license_key TEXT DEFAULT '',
-    license_type TEXT DEFAULT 'Vitalícia Pro',
+    license_type TEXT DEFAULT 'Demonstração',
+    license_status TEXT DEFAULT 'active',
     created_at TIMESTAMP WITH TIME ZONE DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL
 );
+
+-- Migração segura para garantir que as novas colunas existam em bancos existentes:
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'profiles' AND column_name = 'status') THEN
+        ALTER TABLE public.profiles ADD COLUMN status TEXT DEFAULT 'active';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'profiles' AND column_name = 'is_blocked') THEN
+        ALTER TABLE public.profiles ADD COLUMN is_blocked BOOLEAN DEFAULT FALSE;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'profiles' AND column_name = 'blocked_reason') THEN
+        ALTER TABLE public.profiles ADD COLUMN blocked_reason TEXT DEFAULT '';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'profiles' AND column_name = 'blocked_at') THEN
+        ALTER TABLE public.profiles ADD COLUMN blocked_at TIMESTAMP WITH TIME ZONE;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'profiles' AND column_name = 'license_status') THEN
+        ALTER TABLE public.profiles ADD COLUMN license_status TEXT DEFAULT 'active';
+    END IF;
+END $$;
 
 -- ==============================================================================
 -- 3. TABELA DE PRODUTOS DO CATÁLOGO (products)
@@ -253,7 +278,69 @@ CREATE TABLE IF NOT EXISTS public.printers (
 );
 
 -- ==============================================================================
--- 11. HABILITAÇÃO DE ROW LEVEL SECURITY (RLS) EM TODAS AS TABELAS
+-- 11. FUNÇÕES DE SEGURANÇA (SECURITY DEFINER)
+-- ==============================================================================
+
+-- 11.1 Verifica se o usuário requisitante é Master Admin
+CREATE OR REPLACE FUNCTION public.is_master_admin(user_uuid UUID)
+RETURNS BOOLEAN AS $$
+DECLARE
+    u_role TEXT;
+    u_email TEXT;
+BEGIN
+    IF user_uuid IS NULL THEN
+        RETURN FALSE;
+    END IF;
+
+    SELECT role, email INTO u_role, u_email
+    FROM public.profiles
+    WHERE id = user_uuid;
+
+    IF u_role IN ('master_admin', 'admin', 'Criador & Administrador Master') 
+       OR LOWER(u_email) IN ('lucas.ramos.moreira@gmail.com', 'lmoreira2019@gmail.com') THEN
+        RETURN TRUE;
+    END IF;
+
+    RETURN FALSE;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- 11.2 Verifica se o usuário está ativo (NÃO bloqueado, NÃO suspenso e NÃO excluído)
+CREATE OR REPLACE FUNCTION public.is_user_active(user_uuid UUID)
+RETURNS BOOLEAN AS $$
+DECLARE
+    u_status TEXT;
+    u_blocked BOOLEAN;
+BEGIN
+    IF user_uuid IS NULL THEN
+        RETURN FALSE;
+    END IF;
+
+    -- Master Admin tem sempre acesso
+    IF public.is_master_admin(user_uuid) THEN
+        RETURN TRUE;
+    END IF;
+
+    SELECT status, is_blocked INTO u_status, u_blocked
+    FROM public.profiles
+    WHERE id = user_uuid;
+
+    -- Se não encontrar o perfil, usuário não existe/está excluído
+    IF u_status IS NULL THEN
+        RETURN FALSE;
+    END IF;
+
+    -- Se estiver bloqueado ou com status restritivo
+    IF u_blocked IS TRUE OR u_status IN ('blocked', 'suspended', 'deleted') THEN
+        RETURN FALSE;
+    END IF;
+
+    RETURN TRUE;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ==============================================================================
+-- 12. HABILITAÇÃO DE ROW LEVEL SECURITY (RLS) EM TODAS AS TABELAS
 -- ==============================================================================
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
@@ -268,65 +355,136 @@ ALTER TABLE public.quote_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.system_notifications ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.printers ENABLE ROW LEVEL SECURITY;
 
--- ==============================================================================
--- 12. POLÍTICAS DE ACESSO (POLICIES)
--- Permitem que cada usuário leia, crie, edite e delete SOMENTE seus próprios dados.
--- ==============================================================================
-
--- Profiles
-CREATE POLICY "Users can view own profile" ON public.profiles FOR SELECT USING (auth.uid() = id);
-CREATE POLICY "Users can update own profile" ON public.profiles FOR UPDATE USING (auth.uid() = id);
-CREATE POLICY "Users can insert own profile" ON public.profiles FOR INSERT WITH CHECK (auth.uid() = id);
-
--- Products
-CREATE POLICY "Users can manage own products" ON public.products FOR ALL USING (auth.uid() = user_id);
-
--- Clients
-CREATE POLICY "Users can manage own clients" ON public.clients FOR ALL USING (auth.uid() = user_id);
-
--- Client Contacts (através do client_id)
-CREATE POLICY "Users can manage own client contacts" ON public.client_contacts FOR ALL
-    USING (EXISTS (SELECT 1 FROM public.clients WHERE clients.id = client_contacts.client_id AND clients.user_id = auth.uid()));
-
--- Filaments
-CREATE POLICY "Users can manage own filaments" ON public.filaments FOR ALL USING (auth.uid() = user_id);
-
--- Packaging Supplies
-CREATE POLICY "Users can manage own packaging" ON public.packaging_supplies FOR ALL USING (auth.uid() = user_id);
-
--- Hardware Supplies
-CREATE POLICY "Users can manage own hardware" ON public.hardware_supplies FOR ALL USING (auth.uid() = user_id);
-
--- Sales Orders
-CREATE POLICY "Users can manage own sales" ON public.sales_orders FOR ALL USING (auth.uid() = user_id);
-
--- Quotes
-CREATE POLICY "Users can manage own quotes" ON public.quotes FOR ALL USING (auth.uid() = user_id);
-
--- Quote Items
-CREATE POLICY "Users can manage own quote items" ON public.quote_items FOR ALL
-    USING (EXISTS (SELECT 1 FROM public.quotes WHERE quotes.id = quote_items.quote_id AND quotes.user_id = auth.uid()));
-
--- System Notifications
-CREATE POLICY "Users can manage own notifications" ON public.system_notifications FOR ALL USING (auth.uid() = user_id);
-
--- Printers
-CREATE POLICY "Users can manage own printers" ON public.printers FOR ALL USING (auth.uid() = user_id);
+-- Limpar políticas antigas para recriar com política de bloqueio
+DROP POLICY IF EXISTS "Users can view own profile" ON public.profiles;
+DROP POLICY IF EXISTS "Users can update own profile" ON public.profiles;
+DROP POLICY IF EXISTS "Users can insert own profile" ON public.profiles;
+DROP POLICY IF EXISTS "Master admin can view all profiles" ON public.profiles;
+DROP POLICY IF EXISTS "Master admin can update all profiles" ON public.profiles;
+DROP POLICY IF EXISTS "Master admin can delete profiles" ON public.profiles;
+DROP POLICY IF EXISTS "Users can manage own products" ON public.products;
+DROP POLICY IF EXISTS "Users can manage own clients" ON public.clients;
+DROP POLICY IF EXISTS "Users can manage own client contacts" ON public.client_contacts;
+DROP POLICY IF EXISTS "Users can manage own filaments" ON public.filaments;
+DROP POLICY IF EXISTS "Users can manage own packaging" ON public.packaging_supplies;
+DROP POLICY IF EXISTS "Users can manage own hardware" ON public.hardware_supplies;
+DROP POLICY IF EXISTS "Users can manage own sales" ON public.sales_orders;
+DROP POLICY IF EXISTS "Users can manage own quotes" ON public.quotes;
+DROP POLICY IF EXISTS "Users can manage own quote items" ON public.quote_items;
+DROP POLICY IF EXISTS "Users can manage own notifications" ON public.system_notifications;
+DROP POLICY IF EXISTS "Users can manage own printers" ON public.printers;
 
 -- ==============================================================================
--- 13. TRIGGER AUTOMÁTICO PARA CRIAR PERFIL AO REGISTRAR NO AUTH
+-- 13. NOVAS POLÍTICAS DE ACESSO COM VERIFICAÇÃO DE BLOQUEIO
+-- ==============================================================================
+
+-- 13.1 PROFILES
+CREATE POLICY "Users can view own profile" ON public.profiles 
+    FOR SELECT USING ((auth.uid() = id AND public.is_user_active(auth.uid())) OR public.is_master_admin(auth.uid()));
+
+CREATE POLICY "Users can update own profile" ON public.profiles 
+    FOR UPDATE USING ((auth.uid() = id AND public.is_user_active(auth.uid())) OR public.is_master_admin(auth.uid()));
+
+CREATE POLICY "Users can insert own profile" ON public.profiles 
+    FOR INSERT WITH CHECK (auth.uid() = id);
+
+CREATE POLICY "Master admin can delete profiles" ON public.profiles
+    FOR DELETE USING (public.is_master_admin(auth.uid()));
+
+-- 13.2 PRODUCTS
+CREATE POLICY "Users can manage own products" ON public.products 
+    FOR ALL USING ((auth.uid() = user_id AND public.is_user_active(auth.uid())) OR public.is_master_admin(auth.uid()));
+
+-- 13.3 CLIENTS
+CREATE POLICY "Users can manage own clients" ON public.clients 
+    FOR ALL USING ((auth.uid() = user_id AND public.is_user_active(auth.uid())) OR public.is_master_admin(auth.uid()));
+
+-- 13.4 CLIENT CONTACTS
+CREATE POLICY "Users can manage own client contacts" ON public.client_contacts 
+    FOR ALL USING (
+        (EXISTS (SELECT 1 FROM public.clients WHERE clients.id = client_contacts.client_id AND clients.user_id = auth.uid()) AND public.is_user_active(auth.uid()))
+        OR public.is_master_admin(auth.uid())
+    );
+
+-- 13.5 FILAMENTS
+CREATE POLICY "Users can manage own filaments" ON public.filaments 
+    FOR ALL USING ((auth.uid() = user_id AND public.is_user_active(auth.uid())) OR public.is_master_admin(auth.uid()));
+
+-- 13.6 PACKAGING SUPPLIES
+CREATE POLICY "Users can manage own packaging" ON public.packaging_supplies 
+    FOR ALL USING ((auth.uid() = user_id AND public.is_user_active(auth.uid())) OR public.is_master_admin(auth.uid()));
+
+-- 13.7 HARDWARE SUPPLIES
+CREATE POLICY "Users can manage own hardware" ON public.hardware_supplies 
+    FOR ALL USING ((auth.uid() = user_id AND public.is_user_active(auth.uid())) OR public.is_master_admin(auth.uid()));
+
+-- 13.8 SALES ORDERS
+CREATE POLICY "Users can manage own sales" ON public.sales_orders 
+    FOR ALL USING ((auth.uid() = user_id AND public.is_user_active(auth.uid())) OR public.is_master_admin(auth.uid()));
+
+-- 13.9 QUOTES
+CREATE POLICY "Users can manage own quotes" ON public.quotes 
+    FOR ALL USING ((auth.uid() = user_id AND public.is_user_active(auth.uid())) OR public.is_master_admin(auth.uid()));
+
+-- 13.10 QUOTE ITEMS
+CREATE POLICY "Users can manage own quote items" ON public.quote_items 
+    FOR ALL USING (
+        (EXISTS (SELECT 1 FROM public.quotes WHERE quotes.id = quote_items.quote_id AND quotes.user_id = auth.uid()) AND public.is_user_active(auth.uid()))
+        OR public.is_master_admin(auth.uid())
+    );
+
+-- 13.11 SYSTEM NOTIFICATIONS
+CREATE POLICY "Users can manage own notifications" ON public.system_notifications 
+    FOR ALL USING ((auth.uid() = user_id AND public.is_user_active(auth.uid())) OR public.is_master_admin(auth.uid()));
+
+-- 13.12 PRINTERS
+CREATE POLICY "Users can manage own printers" ON public.printers 
+    FOR ALL USING ((auth.uid() = user_id AND public.is_user_active(auth.uid())) OR public.is_master_admin(auth.uid()));
+
+-- ==============================================================================
+-- 14. TRIGGER AUTOMÁTICO PARA CRIAR PERFIL AO REGISTRAR NO AUTH
 -- ==============================================================================
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER AS $$
+DECLARE
+    is_master BOOLEAN;
+    user_role TEXT;
+    user_plan TEXT;
+    user_key TEXT;
 BEGIN
-    INSERT INTO public.profiles (id, email, name, avatar_initial)
+    is_master := (LOWER(new.email) IN ('lucas.ramos.moreira@gmail.com', 'lmoreira2019@gmail.com'));
+    user_role := CASE WHEN is_master THEN 'master_admin' ELSE 'user' END;
+    user_plan := CASE WHEN is_master THEN 'Vitalícia Pro' ELSE 'Demonstração' END;
+    user_key := CASE WHEN is_master THEN 'CTR-3D-CREATOR-MASTER' ELSE 'CTR-3D-DEMO-TEST' END;
+
+    INSERT INTO public.profiles (
+        id, 
+        email, 
+        name, 
+        avatar_initial,
+        role,
+        status,
+        is_blocked,
+        license_type,
+        license_key,
+        store_name
+    )
     VALUES (
         new.id,
         new.email,
         COALESCE(new.raw_user_meta_data->>'name', split_part(new.email, '@', 1)),
-        UPPER(SUBSTRING(COALESCE(new.raw_user_meta_data->>'name', split_part(new.email, '@', 1)), 1, 1))
+        UPPER(SUBSTRING(COALESCE(new.raw_user_meta_data->>'name', split_part(new.email, '@', 1)), 1, 1)),
+        user_role,
+        'active',
+        FALSE,
+        user_plan,
+        user_key,
+        COALESCE(new.raw_user_meta_data->>'store_name', 'Minha Loja 3D')
     )
-    ON CONFLICT (id) DO NOTHING;
+    ON CONFLICT (id) DO UPDATE SET
+        email = EXCLUDED.email,
+        updated_at = NOW();
+
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
@@ -337,8 +495,10 @@ CREATE TRIGGER on_auth_user_created
     FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
 
 -- ==============================================================================
--- 14. ÍNDICES DE ALTA PERFORMANCE
+-- 15. ÍNDICES DE ALTA PERFORMANCE
 -- ==============================================================================
+CREATE INDEX IF NOT EXISTS idx_profiles_status ON public.profiles(status, is_blocked);
+CREATE INDEX IF NOT EXISTS idx_profiles_role ON public.profiles(role);
 CREATE INDEX IF NOT EXISTS idx_products_user ON public.products(user_id);
 CREATE INDEX IF NOT EXISTS idx_clients_user ON public.clients(user_id);
 CREATE INDEX IF NOT EXISTS idx_filaments_user ON public.filaments(user_id);

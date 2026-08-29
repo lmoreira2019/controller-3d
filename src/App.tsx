@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { initialDashboardData } from './data/initialData';
 import { AppDashboardData, TabKey, TopProductItem, UserProfile } from './types';
 import { StorageService, UserAuthSession } from './services/storageService';
+import { DbService } from './services/dbService';
 import { supabase, isSupabaseConfigured } from './lib/supabase';
 import { TopNavbar } from './components/TopNavbar';
 import { DashboardView } from './components/DashboardView';
@@ -35,6 +36,7 @@ export const App: React.FC = () => {
   const [isNewOrderModalOpen, setIsNewOrderModalOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<TopProductItem | null>(null);
+  const [authErrorNotice, setAuthErrorNotice] = useState<string | null>(null);
 
   // Sync dark class on document element
   useEffect(() => {
@@ -45,46 +47,148 @@ export const App: React.FC = () => {
     }
   }, [isDark]);
 
-  // Sync Supabase Auth state if configured
-  useEffect(() => {
+  const handleForcedLogout = async (reason: string) => {
     if (isSupabaseConfigured()) {
-      const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-        if (session?.user) {
-          const { data: profile } = await supabase
-            .from('profiles')
-            .select('*')
-            .eq('id', session.user.id)
-            .single();
-
-          if (profile) {
-            setDashboardData(prev => ({
-              ...prev,
-              user: {
-                ...prev.user,
-                name: profile.name || prev.user.name,
-                email: session.user.email || prev.user.email,
-                storeName: profile.store_name || prev.user.storeName,
-                storePhone: profile.store_phone || prev.user.storePhone,
-                storeEmail: profile.store_email || prev.user.storeEmail,
-                storeDocument: profile.store_document || prev.user.storeDocument,
-                storeCity: profile.store_city || prev.user.storeCity,
-                defaultPixKey: profile.default_pix_key || prev.user.defaultPixKey,
-              }
-            }));
-          }
-        }
-      });
-
-      return () => {
-        subscription.unsubscribe();
-      };
+      try {
+        await supabase.auth.signOut();
+      } catch (e) {
+        console.error(e);
+      }
     }
+    StorageService.resetAllData();
+    setAuthSession(null);
+    setDashboardData(initialDashboardData);
+    setAuthErrorNotice(reason);
+  };
+
+  // Actively validate and sync Supabase Auth state if configured
+  useEffect(() => {
+    if (!isSupabaseConfigured()) return;
+
+    // 1. Initial active verification on mount
+    const verifyInitialSession = async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session?.user) {
+          // If local storage thought user was authenticated but Supabase has no session
+          if (StorageService.getAuthSession() && !StorageService.getAuthSession()?.isDemo) {
+            handleForcedLogout('Sessão encerrada. Faça login novamente.');
+          }
+          return;
+        }
+
+        const { data: profile, error } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', session.user.id)
+          .single();
+
+        if (error || !profile) {
+          await handleForcedLogout('Seu usuário foi excluído do sistema pelo administrador.');
+          return;
+        }
+
+        if (profile.is_blocked || profile.status === 'blocked' || profile.status === 'suspended' || profile.status === 'deleted') {
+          const reason = profile.blocked_reason ? `: ${profile.blocked_reason}` : '';
+          await handleForcedLogout(`Acesso Bloqueado: Este perfil foi suspenso ou bloqueado pelo administrador${reason}.`);
+          return;
+        }
+
+        // User is active and valid: sync clean profile data
+        const isMaster = profile.role === 'master_admin' || 
+                         session.user.email === 'lucas.ramos.moreira@gmail.com' || 
+                         session.user.email === 'lmoreira2019@gmail.com';
+
+        setDashboardData(prev => ({
+          ...prev,
+          user: {
+            ...prev.user,
+            id: profile.id,
+            name: profile.name || prev.user.name,
+            email: session.user.email || prev.user.email,
+            role: profile.role || 'user',
+            status: profile.status || 'active',
+            isBlocked: Boolean(profile.is_blocked),
+            blockedReason: profile.blocked_reason || '',
+            isAdmin: isMaster,
+            storeName: profile.store_name || prev.user.storeName,
+            storePhone: profile.store_phone || prev.user.storePhone,
+            storeEmail: profile.store_email || prev.user.storeEmail,
+            storeDocument: profile.store_document || prev.user.storeDocument,
+            storeCity: profile.store_city || prev.user.storeCity,
+            defaultPixKey: profile.default_pix_key || prev.user.defaultPixKey,
+          }
+        }));
+      } catch (err) {
+        console.warn('Erro ao verificar sessão inicial:', err);
+      }
+    };
+
+    verifyInitialSession();
+
+    // 2. Real-time subscription listener
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+      if (event === 'SIGNED_OUT' || !session?.user) {
+        if (StorageService.getAuthSession() && !StorageService.getAuthSession()?.isDemo) {
+          handleForcedLogout('Sessão encerrada.');
+        }
+        return;
+      }
+
+      if (session?.user) {
+        const { data: profile, error } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', session.user.id)
+          .single();
+
+        if (error || !profile) {
+          await handleForcedLogout('Seu usuário foi excluído do sistema pelo administrador.');
+          return;
+        }
+
+        if (profile.is_blocked || profile.status === 'blocked' || profile.status === 'suspended' || profile.status === 'deleted') {
+          await handleForcedLogout('Acesso Bloqueado: Este perfil foi suspenso ou bloqueado pelo administrador.');
+          return;
+        }
+
+        const isMaster = profile.role === 'master_admin' || 
+                         session.user.email === 'lucas.ramos.moreira@gmail.com' || 
+                         session.user.email === 'lmoreira2019@gmail.com';
+
+        setDashboardData(prev => ({
+          ...prev,
+          user: {
+            ...prev.user,
+            id: profile.id,
+            name: profile.name || prev.user.name,
+            email: session.user.email || prev.user.email,
+            role: profile.role || 'user',
+            status: profile.status || 'active',
+            isBlocked: Boolean(profile.is_blocked),
+            isAdmin: isMaster,
+            storeName: profile.store_name || prev.user.storeName,
+            storePhone: profile.store_phone || prev.user.storePhone,
+            storeEmail: profile.store_email || prev.user.storeEmail,
+            storeDocument: profile.store_document || prev.user.storeDocument,
+            storeCity: profile.store_city || prev.user.storeCity,
+            defaultPixKey: profile.default_pix_key || prev.user.defaultPixKey,
+          }
+        }));
+      }
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
   }, []);
 
   // Automatically sync dashboard data to localStorage whenever it changes
   useEffect(() => {
-    StorageService.saveDashboardData(dashboardData);
-  }, [dashboardData]);
+    if (authSession?.isAuthenticated) {
+      StorageService.saveDashboardData(dashboardData);
+    }
+  }, [dashboardData, authSession]);
 
   const handleToggleTheme = () => {
     setIsDark(!isDark);
@@ -103,7 +207,7 @@ export const App: React.FC = () => {
     setActiveTab('sales');
   };
 
-  const handleUpdateProfile = (updatedUser: UserProfile) => {
+  const handleUpdateProfile = async (updatedUser: UserProfile) => {
     setDashboardData(prev => {
       const updated = {
         ...prev,
@@ -112,6 +216,14 @@ export const App: React.FC = () => {
       StorageService.saveDashboardData(updated);
       return updated;
     });
+
+    if (isSupabaseConfigured()) {
+      try {
+        await DbService.syncUserProfile(updatedUser);
+      } catch (err) {
+        console.warn('Erro ao atualizar perfil:', err);
+      }
+    }
   };
 
   const handleRestoreBackup = (restoredData: AppDashboardData) => {
@@ -125,6 +237,7 @@ export const App: React.FC = () => {
       user,
     }));
     setAuthSession(session);
+    setAuthErrorNotice(null);
     setActiveTab('home');
   };
 
@@ -136,8 +249,9 @@ export const App: React.FC = () => {
         console.error(err);
       }
     }
-    StorageService.clearAuthSession();
+    StorageService.resetAllData();
     setAuthSession(null);
+    setDashboardData(initialDashboardData);
   };
 
   const handleMarkAllNotificationsRead = () => {
@@ -152,6 +266,7 @@ export const App: React.FC = () => {
     return (
       <LoginRegisterView
         currentUser={dashboardData.user}
+        initialErrorNotice={authErrorNotice}
         onLoginSuccess={handleLoginSuccess}
       />
     );

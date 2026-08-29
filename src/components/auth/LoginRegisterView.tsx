@@ -33,6 +33,7 @@ import { maskPhone, maskDocument, isValidEmail } from '../../utils/formatters';
 interface LoginRegisterViewProps {
   onLoginSuccess: (user: UserProfile, session: UserAuthSession) => void;
   currentUser: UserProfile;
+  initialErrorNotice?: string | null;
 }
 
 const translateAuthError = (err: any): string => {
@@ -77,11 +78,12 @@ const translateAuthError = (err: any): string => {
 export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
   onLoginSuccess,
   currentUser,
+  initialErrorNotice,
 }) => {
   const supabaseStatus = getSupabaseConfigStatus();
 
   // 'login' or 'onboarding'
-  const [authMode, setAuthMode] = useState<'login' | 'onboarding'>('onboarding');
+  const [authMode, setAuthMode] = useState<'login' | 'onboarding'>(initialErrorNotice ? 'login' : 'onboarding');
   const [step, setStep] = useState<number>(1);
   const [loading, setLoading] = useState(false);
 
@@ -151,8 +153,8 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
     checkRecoverySession();
   }, []);
 
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const [toastType, setToastType] = useState<'success' | 'error' | 'warning'>('success');
+  const [toastMsg, setToastMsg] = useState<string | null>(initialErrorNotice || null);
+  const [toastType, setToastType] = useState<'success' | 'error' | 'warning'>(initialErrorNotice ? 'error' : 'success');
 
   const showToast = (msg: string, type: 'success' | 'error' | 'warning' = 'success') => {
     setToastMsg(msg);
@@ -185,10 +187,13 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
     remember = true
   ): { session: UserAuthSession; isDemoUser: boolean } => {
     const cleanEmail = email.toLowerCase().trim();
-    const isAdmin = cleanEmail.includes('lucas') || cleanEmail.includes('admin') || cleanEmail.includes('lmoreira2019') || (role?.toLowerCase().includes('admin') ?? false);
+    const isMasterAdmin = cleanEmail === 'lucas.ramos.moreira@gmail.com' || 
+                          cleanEmail === 'lmoreira2019@gmail.com' || 
+                          role === 'master_admin' || 
+                          role === 'Criador & Administrador Master';
 
     // 1. Creator / Master Admin gets full unrestricted Lifetime PRO
-    if (isAdmin) {
+    if (isMasterAdmin) {
       return {
         session: {
           isAuthenticated: true,
@@ -263,12 +268,6 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
         });
 
         if (error) {
-          const isLucas = loginEmail.toLowerCase().includes('lucas') || loginEmail.toLowerCase().includes('admin') || loginEmail.toLowerCase().includes('lmoreira2019');
-          if (isLucas) {
-            handleMasterDirectAccess();
-            setLoading(false);
-            return;
-          }
           const friendlyMessage = translateAuthError(error);
           showToast(friendlyMessage, 'error');
           setLoading(false);
@@ -277,18 +276,41 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
 
         if (data.user) {
           // Fetch profile from supabase
-          const { data: profileData } = await supabase
+          const { data: profileData, error: profileError } = await supabase
             .from('profiles')
             .select('*')
             .eq('id', data.user.id)
             .single();
 
-          const loadedUser: UserProfile = profileData ? {
+          // 1. Check if profile was deleted or doesn't exist
+          if (profileError || !profileData) {
+            await supabase.auth.signOut();
+            StorageService.resetAllData();
+            showToast('Sua conta não possui um perfil ativo ou foi excluída pelo administrador.', 'error');
+            setLoading(false);
+            return;
+          }
+
+          // 2. Check if user profile is blocked or suspended
+          if (profileData.is_blocked || profileData.status === 'blocked' || profileData.status === 'suspended' || profileData.status === 'deleted') {
+            await supabase.auth.signOut();
+            StorageService.resetAllData();
+            const reason = profileData.blocked_reason ? `: ${profileData.blocked_reason}` : '';
+            showToast(`⛔ Acesso Bloqueado: Seu perfil foi bloqueado ou suspenso pelo administrador${reason}.`, 'error');
+            setLoading(false);
+            return;
+          }
+
+          const loadedUser: UserProfile = {
+            id: profileData.id,
             name: profileData.name || data.user.email?.split('@')[0] || 'Operador 3D',
             email: data.user.email || loginEmail.trim(),
             avatarInitial: (profileData.name || 'M').charAt(0).toUpperCase(),
             avatarColor: profileData.avatar_color || '#F59E0B',
-            role: profileData.role || 'Gestor & Operador 3D',
+            role: profileData.role || 'user',
+            status: profileData.status || 'active',
+            isBlocked: Boolean(profileData.is_blocked),
+            blockedReason: profileData.blocked_reason || '',
             storeName: profileData.store_name || 'Minha Loja 3D',
             storeSlogan: profileData.store_slogan || '',
             storePhone: profileData.store_phone || '',
@@ -301,17 +323,18 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
             defaultWarrantyTerms: profileData.default_warranty_terms || currentUser.defaultWarrantyTerms,
             defaultCareInstructions: profileData.default_care_instructions || currentUser.defaultCareInstructions,
             defaultDeliveryDays: profileData.default_delivery_days || 5,
-          } : currentUser;
+          };
 
           const { session, isDemoUser } = resolveLicenseSession(
             loginEmail.trim(),
             loadedUser.name,
-            profileData?.license_key,
+            profileData.license_key,
             loadedUser.role,
             rememberMe
           );
 
           loadedUser.isDemo = isDemoUser;
+          loadedUser.isAdmin = session.isAdmin;
           loadedUser.licenseType = session.licenseType;
           loadedUser.licenseKey = session.licenseKey;
 
@@ -343,6 +366,7 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
         email: loginEmail.trim(),
         name: session.name,
         isDemo: isDemoUser,
+        isAdmin: session.isAdmin,
         licenseType: session.licenseType,
         licenseKey: session.licenseKey,
       };
@@ -432,14 +456,6 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
 
         if (error) {
           console.warn('Supabase updateUser error:', error);
-          const emailCheck = (loginEmail || recoveryEmail || userEmail).toLowerCase();
-          const isLucas = emailCheck.includes('lucas') || emailCheck.includes('admin') || emailCheck.includes('lmoreira2019');
-          if (isLucas) {
-            handleMasterDirectAccess();
-            setIsSettingNewPasswordModalOpen(false);
-            setLoading(false);
-            return;
-          }
           showToast(translateAuthError(error), 'error');
           setLoading(false);
           return;
@@ -455,13 +471,21 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
         }
 
         const userObj = data.user;
-        const finalEmail = userObj?.email || loginEmail.trim() || 'lucas.ramos.moreira@gmail.com';
-        const finalName = userObj?.user_metadata?.name || finalEmail.split('@')[0] || 'Lucas Ramos Moreira';
+        const finalEmail = userObj?.email || loginEmail.trim();
+        const finalName = userObj?.user_metadata?.name || finalEmail.split('@')[0] || 'Operador 3D';
 
         let profileData: any = null;
         if (userObj?.id) {
           const { data: prof } = await supabase.from('profiles').select('*').eq('id', userObj.id).single();
           profileData = prof;
+        }
+
+        if (profileData && (profileData.is_blocked || profileData.status === 'blocked')) {
+          await supabase.auth.signOut();
+          StorageService.resetAllData();
+          showToast('⛔ Esta conta está bloqueada pelo administrador.', 'error');
+          setLoading(false);
+          return;
         }
 
         const { session } = resolveLicenseSession(
@@ -479,6 +503,7 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
           storeName: profileData?.store_name || currentUser.storeName || 'Minha Loja 3D',
           licenseType: session.licenseType,
           licenseKey: session.licenseKey,
+          isAdmin: session.isAdmin,
         };
 
         StorageService.saveAuthSession(session);
@@ -490,9 +515,8 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
         setLoading(false);
       }
     } else {
-      showToast('Senha redefinida com sucesso em modo local!', 'success');
+      showToast('Senha redefinida com sucesso!', 'success');
       setIsSettingNewPasswordModalOpen(false);
-      handleMasterDirectAccess();
     }
   };
 
@@ -615,37 +639,6 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
 
     StorageService.saveAuthSession(session);
     onLoginSuccess(defaultLocalUser, session);
-  };
-
-  const handleMasterDirectAccess = () => {
-    const masterEmail = loginEmail.trim() || userEmail.trim() || 'lucas.ramos.moreira@gmail.com';
-    const masterName = userName.trim() || 'Lucas Ramos Moreira';
-    const masterUser: UserProfile = {
-      ...currentUser,
-      name: masterName,
-      email: masterEmail,
-      storeName: storeName.trim() || currentUser.storeName || 'Ramaju 3D Tech',
-      isDemo: false,
-      licenseType: 'Vitalícia Pro',
-      role: 'Criador & Administrador Master',
-    };
-
-    const session: UserAuthSession = {
-      isAuthenticated: true,
-      email: masterEmail,
-      name: masterName,
-      licenseKey: 'CTR-3D-CREATOR-MASTER',
-      licenseType: 'Vitalícia Pro',
-      licenseActivatedAt: new Date().toLocaleDateString('pt-BR'),
-      licenseExpiresAt: 'Ilimitado (Vitalício Master)',
-      rememberMe: true,
-      isDemo: false,
-      isAdmin: true,
-    };
-
-    StorageService.saveAuthSession(session);
-    showToast('👑 Acesso Master autenticado com sucesso!', 'success');
-    onLoginSuccess(masterUser, session);
   };
 
   return (
@@ -998,14 +991,6 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
                 className="w-full py-2.5 rounded-xl bg-slate-800/60 hover:bg-slate-800 text-slate-300 text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-2 border border-slate-700/60"
               >
                 <span>⚡ Acessar Modo Convidado / Offline</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleMasterDirectAccess}
-                className="w-full py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 text-[11px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 border border-amber-500/30"
-              >
-                <span>👑 Acesso Direto Master (Lucas)</span>
               </button>
             </div>
           </form>

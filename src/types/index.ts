@@ -1,9 +1,13 @@
 export interface UserProfile {
+  id?: string;
   name: string;
   email: string;
   avatarInitial: string;
   avatarColor?: string;
   role: string;
+  status?: 'active' | 'blocked' | 'suspended' | 'deleted';
+  isBlocked?: boolean;
+  blockedReason?: string;
   storeName: string;
   storeSlogan?: string;
   storePhone: string;
@@ -17,9 +21,27 @@ export interface UserProfile {
   defaultCareInstructions: string;
   defaultDeliveryDays: number;
   isDemo?: boolean;
+  isAdmin?: boolean;
   licenseKey?: string;
   licenseType?: 'Vitalícia Pro' | 'Anual Pro' | 'Mensal Pro' | 'Demonstração';
   licenseExpiresAt?: string;
+  licenseStatus?: 'active' | 'suspended' | 'expired';
+}
+
+export interface AdminProfileRecord {
+  id: string;
+  name: string;
+  email: string;
+  storeName: string;
+  role: string;
+  status: 'active' | 'blocked' | 'suspended' | 'deleted';
+  isBlocked: boolean;
+  blockedReason?: string;
+  licenseKey?: string;
+  licenseType?: 'Vitalícia Pro' | 'Anual Pro' | 'Mensal Pro' | 'Demonstração';
+  licenseStatus?: 'active' | 'suspended' | 'expired';
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface LicenseRecord {
