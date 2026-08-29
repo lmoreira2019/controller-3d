@@ -43,6 +43,7 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
                   StorageService.getAuthSession()?.isAdmin;
 
   const navPills: Array<{ key: TabKey; label: string }> = [
+    { key: 'home', label: '🏠 Início' },
     { key: 'calculator', label: '🧮 Calculadora' },
     { key: 'pos', label: '🛍️ PDV Express' },
     { key: 'products', label: '📦 Produtos' },

@@ -4,7 +4,7 @@ import { AppDashboardData, TabKey, TopProductItem, UserProfile } from './types';
 import { StorageService, UserAuthSession } from './services/storageService';
 import { supabase, isSupabaseConfigured } from './lib/supabase';
 import { TopNavbar } from './components/TopNavbar';
-import { DashboardGrid } from './components/DashboardGrid';
+import { DashboardView } from './components/DashboardView';
 import { PricingCalculatorView } from './components/views/PricingCalculatorView';
 import { PosExpressView } from './components/views/PosExpressView';
 import { ProductCatalogView } from './components/views/ProductCatalogView';
@@ -28,8 +28,7 @@ export const App: React.FC = () => {
   // Authentication & Local Storage State
   const [authSession, setAuthSession] = useState<UserAuthSession | null>(() => StorageService.getAuthSession());
   const [dashboardData, setDashboardData] = useState<AppDashboardData>(() => StorageService.getDashboardData());
-
-  const [activeTab, setActiveTab] = useState<TabKey>('calculator');
+  const [activeTab, setActiveTab] = useState<TabKey>('home');
   const [isDark, setIsDark] = useState<boolean>(true);
   const [isPrinterModalOpen, setIsPrinterModalOpen] = useState(false);
   const [isCustomizerOpen, setIsCustomizerOpen] = useState(false);
@@ -126,7 +125,7 @@ export const App: React.FC = () => {
       user,
     }));
     setAuthSession(session);
-    setActiveTab('products');
+    setActiveTab('home');
   };
 
   const handleLogout = async () => {
@@ -234,12 +233,10 @@ export const App: React.FC = () => {
         )}
 
         {activeTab === 'home' && (
-          <DashboardGrid
-            data={dashboardData}
+          <DashboardView
             isDark={isDark}
-            onSelectProduct={handleSelectProduct}
-            onOpenPrinterModal={() => setIsPrinterModalOpen(true)}
-            onNavigateToTab={(t) => setActiveTab(t)}
+            user={dashboardData.user}
+            onNavigateTab={(t) => setActiveTab(t)}
           />
         )}
 
