@@ -245,7 +245,7 @@ export const PricingCalculatorView: React.FC<PricingCalculatorViewProps> = ({
       <header className="relative text-center py-6 sm:py-8 overflow-hidden rounded-3xl bg-gradient-to-b from-amber-500/15 via-amber-500/5 to-transparent border border-amber-500/20">
         <div className="flex items-center justify-center gap-2 mb-2">
           <span className="px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-amber-500 text-slate-950 shadow-sm">
-            ✨ Inventto 3D Controller
+            ✨ Controller 3D Precificação
           </span>
           <span className="text-xs text-amber-400 font-mono font-bold hidden sm:inline">
             • Precificação Exata & Lucrativa

@@ -212,10 +212,7 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
     remember = true
   ): { session: UserAuthSession; isDemoUser: boolean } => {
     const cleanEmail = email.toLowerCase().trim();
-    const isMasterAdmin = cleanEmail === 'lucas.ramos.moreira@gmail.com' || 
-                          cleanEmail === 'lmoreira2019@gmail.com' || 
-                          role === 'master_admin' || 
-                          role === 'Criador & Administrador Master';
+    const isMasterAdmin = role === 'master_admin' || role === 'Criador & Administrador Master';
 
     // 1. Creator / Master Admin gets full unrestricted Lifetime PRO
     if (isMasterAdmin) {

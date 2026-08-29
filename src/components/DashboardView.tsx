@@ -176,7 +176,7 @@ Obrigado pela preferência e ótimas impressões! ✨`;
             </div>
 
             <h1 className="text-xl sm:text-2xl font-black tracking-tight flex items-center gap-2">
-              <span>Olá, {user.name || 'Lucas'}!</span>
+              <span>Olá, {user.name || 'Operador'}!</span>
               <span className="text-amber-400">✨</span>
             </h1>
 

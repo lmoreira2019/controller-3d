@@ -40,8 +40,7 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
   const isAdmin = user.role === 'master_admin' || 
                   user.role === 'admin' || 
                   user.role === 'Criador & Administrador Master' ||
-                  user.email?.toLowerCase() === 'lucas.ramos.moreira@gmail.com' ||
-                  user.email?.toLowerCase() === 'lmoreira2019@gmail.com' ||
+                  Boolean(user.isAdmin) ||
                   Boolean(authSession?.isAdmin);
 
   const navPills: Array<{ key: TabKey; label: string }> = [
@@ -59,14 +58,14 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
   ];
 
   return (
-    <header className={`w-full px-4 sm:px-6 py-2.5 border-b transition-colors duration-200 select-none sticky top-0 z-40 no-print print:hidden ${
+    <header className={`w-full px-3 sm:px-6 py-2 border-b transition-colors duration-200 select-none sticky top-0 z-40 no-print print:hidden ${
       isDark 
-        ? 'bg-[#0f172a] border-slate-800 text-white' 
-        : 'bg-white border-slate-200 text-slate-900 shadow-xs'
+        ? 'bg-[#0f172a]/95 backdrop-blur-md border-slate-800 text-white' 
+        : 'bg-white/95 backdrop-blur-md border-slate-200 text-slate-900 shadow-xs'
     }`}>
-      <div className="max-w-[1600px] mx-auto flex items-center justify-between gap-3">
+      <div className="max-w-[1600px] mx-auto flex items-center justify-between gap-2 sm:gap-3">
         {/* Left Side: Brand Logo + Novo Pedido + Nav Pills */}
-        <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar py-0.5">
+        <div className="flex items-center gap-2 sm:gap-2.5 overflow-x-auto no-scrollbar py-0.5 max-w-[calc(100vw-150px)] sm:max-w-none">
           {/* Logo / Brand Name */}
           <div 
             onClick={() => onSelectTab('home')}

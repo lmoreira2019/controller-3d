@@ -38,7 +38,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-end p-4 sm:p-6 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
       <div 
-        className="w-full max-w-md mt-12 bg-[#111827] border border-slate-700 rounded-2xl p-5 text-white shadow-2xl relative space-y-4"
+        className="w-full max-w-md mt-12 bg-[#111827] border border-slate-700 rounded-3xl p-5 text-white shadow-2xl relative space-y-4 max-h-[85vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

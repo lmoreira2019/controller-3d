@@ -281,23 +281,21 @@ CREATE TABLE IF NOT EXISTS public.printers (
 -- 11. FUNÇÕES DE SEGURANÇA (SECURITY DEFINER)
 -- ==============================================================================
 
--- 11.1 Verifica se o usuário requisitante é Master Admin
+-- 11.1 Verifica se o usuário requisitante é Master Admin (100% baseado no banco de dados)
 CREATE OR REPLACE FUNCTION public.is_master_admin(user_uuid UUID)
 RETURNS BOOLEAN AS $$
 DECLARE
     u_role TEXT;
-    u_email TEXT;
 BEGIN
     IF user_uuid IS NULL THEN
         RETURN FALSE;
     END IF;
 
-    SELECT role, email INTO u_role, u_email
+    SELECT role INTO u_role
     FROM public.profiles
     WHERE id = user_uuid;
 
-    IF u_role IN ('master_admin', 'admin', 'Criador & Administrador Master') 
-       OR LOWER(u_email) IN ('lucas.ramos.moreira@gmail.com', 'lmoreira2019@gmail.com') THEN
+    IF u_role IN ('master_admin', 'admin', 'Criador & Administrador Master') THEN
         RETURN TRUE;
     END IF;
 

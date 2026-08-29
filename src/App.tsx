@@ -94,10 +94,8 @@ export const App: React.FC = () => {
           return;
         }
 
-        // User is active and valid: sync clean profile data
-        const isMaster = profile.role === 'master_admin' || 
-                         session.user.email === 'lucas.ramos.moreira@gmail.com' || 
-                         session.user.email === 'lmoreira2019@gmail.com';
+        // User is active and valid: sync clean profile data directly from database
+        const isMaster = profile.role === 'master_admin';
 
         setDashboardData(prev => ({
           ...prev,
@@ -152,9 +150,7 @@ export const App: React.FC = () => {
           return;
         }
 
-        const isMaster = profile.role === 'master_admin' || 
-                         session.user.email === 'lucas.ramos.moreira@gmail.com' || 
-                         session.user.email === 'lmoreira2019@gmail.com';
+        const isMaster = profile.role === 'master_admin';
 
         setDashboardData(prev => ({
           ...prev,

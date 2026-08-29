@@ -1,5 +1,4 @@
-import React from 'react';
-import { Home, Package, Users, ShoppingCart, BarChart3, Calculator, Timer } from 'lucide-react';
+import { Home, Package, Users, ShoppingCart, BarChart3, Calculator, Store } from 'lucide-react';
 import { TabKey } from '../types';
 
 interface BottomTabBarProps {
@@ -14,25 +13,25 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
   theme = 'dark',
 }) => {
   const tabs = [
+    { key: 'home' as TabKey, label: 'Início', icon: Home },
     { key: 'calculator' as TabKey, label: 'Calculadora', icon: Calculator },
     { key: 'pos' as TabKey, label: 'PDV Express', icon: ShoppingCart },
-    { key: 'products' as TabKey, label: 'Produtos', icon: Package },
-    { key: 'clients' as TabKey, label: 'Clientes', icon: Users },
     { key: 'sales' as TabKey, label: 'Pedidos', icon: BarChart3 },
+    { key: 'profile' as TabKey, label: 'Minha Loja', icon: Store },
   ];
 
   const isDark = theme === 'dark';
 
   return (
     <nav
-      className={`w-full border-t select-none transition-colors duration-200 z-20 pb-safe ${
+      className={`w-full border-t select-none transition-colors duration-200 z-30 pb-safe md:hidden sticky bottom-0 ${
         isDark
-          ? 'bg-[#0f172a]/95 border-slate-800 text-slate-400 backdrop-blur-md'
-          : 'bg-white/95 border-slate-200 text-slate-600 backdrop-blur-md'
+          ? 'bg-[#0f172a]/95 border-slate-800 text-slate-400 backdrop-blur-lg'
+          : 'bg-white/95 border-slate-200 text-slate-600 backdrop-blur-lg'
       }`}
     >
       {/* Tab items */}
-      <div className="flex items-center justify-around px-2 py-2">
+      <div className="flex items-center justify-around px-1 py-1.5 max-w-lg mx-auto">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.key;
@@ -43,15 +42,15 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
               onClick={() => onSelectTab(tab.key)}
               className={`flex flex-col items-center justify-center flex-1 py-1 px-1 rounded-xl transition-all duration-150 group relative cursor-pointer ${
                 isActive
-                  ? 'text-emerald-500 scale-105'
+                  ? 'text-amber-400 scale-105'
                   : isDark
                   ? 'hover:text-slate-200 text-slate-400'
                   : 'hover:text-slate-900 text-slate-500'
               }`}
             >
-              {/* Active Dot */}
+              {/* Active Indicator */}
               {isActive && (
-                <span className="absolute -top-1 w-1 h-1 rounded-full bg-emerald-500 shadow-sm shadow-emerald-400" />
+                <span className="absolute -top-1 w-1.5 h-1.5 rounded-full bg-amber-400 shadow-sm shadow-amber-400" />
               )}
 
               <Icon
@@ -60,8 +59,8 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
                 }`}
               />
               <span
-                className={`text-[10px] tracking-tight mt-1 font-medium transition-colors ${
-                  isActive ? 'font-bold text-emerald-500' : ''
+                className={`text-[10px] tracking-tight mt-0.5 font-medium transition-colors ${
+                  isActive ? 'font-black text-amber-400' : ''
                 }`}
               >
                 {tab.label}
