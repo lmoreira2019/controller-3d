@@ -172,15 +172,24 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ data, isDark }) => {
   // Group real sales
   filteredSales.forEach(s => {
     const val = parseVal(s.value);
-    const g = parseGrams(s.grams);
-    const h = parseHours(s.printHours);
-    const itemName = s.item.replace(/\(x\d+\)/g, '').trim();
+    const rawG = parseGrams(s.grams);
+    const rawH = parseHours(s.printHours);
+    
+    // Clean item name from multipliers and discount tags
+    const itemName = s.item.replace(/\(x\d+\)/g, '').replace(/\[.*\]/g, '').trim();
     const itemKey = itemName.toLowerCase();
+
+    // Check if product exists in catalog to get updated technical specs
+    const catalogProduct = products.find(p => p.name.toLowerCase() === itemKey || itemKey.includes(p.name.toLowerCase()));
+
+    const actualGrams = catalogProduct ? (catalogProduct.weightGrams || rawG) : rawG;
+    const actualHours = catalogProduct ? (catalogProduct.timeHours || rawH) : rawH;
+    const category = catalogProduct?.category || perfMap[itemKey]?.category || 'Geral';
 
     if (!perfMap[itemKey]) {
       perfMap[itemKey] = {
-        name: itemName,
-        category: 'Geral',
+        name: catalogProduct?.name || itemName,
+        category,
         salesCount: 0,
         hoursTotal: 0,
         gramsTotal: 0,
@@ -193,11 +202,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ data, isDark }) => {
     }
 
     perfMap[itemKey].salesCount += 1;
-    perfMap[itemKey].hoursTotal += h;
-    perfMap[itemKey].gramsTotal += g;
+    perfMap[itemKey].hoursTotal += actualHours;
+    perfMap[itemKey].gramsTotal += actualGrams;
     perfMap[itemKey].totalRevenue += val;
-    const estCost = (g * 0.09) + (h * 0.12);
-    perfMap[itemKey].totalCost += estCost > 0 ? estCost : val * 0.25;
+
+    const estCost = (actualGrams * 0.09) + (actualHours * 0.12);
+    perfMap[itemKey].totalCost += estCost > 0 ? estCost : (val * 0.25);
     perfMap[itemKey].netProfit = perfMap[itemKey].totalRevenue - perfMap[itemKey].totalCost;
   });
 
