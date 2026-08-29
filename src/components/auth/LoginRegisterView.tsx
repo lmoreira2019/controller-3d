@@ -117,35 +117,60 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
   const [showNewPassword, setShowNewPassword] = useState(false);
 
   // Check if user came from a password recovery link
+  // Check if user came from a valid password recovery link with authentic token
   useEffect(() => {
     const checkRecoverySession = async () => {
       const hash = window.location.hash || '';
       const search = window.location.search || '';
 
-      if (hash.includes('type=recovery') || hash.includes('access_token=') || search.includes('code=')) {
-        setIsSettingNewPasswordModalOpen(true);
+      const hasRecoveryIndicator = 
+        hash.includes('type=recovery') || 
+        hash.includes('access_token=') || 
+        search.includes('code=');
 
-        if (isSupabaseConfigured()) {
-          try {
-            if (search.includes('code=')) {
-              const params = new URLSearchParams(search);
-              const code = params.get('code');
-              if (code) await supabase.auth.exchangeCodeForSession(code);
-            } else if (hash.includes('access_token=')) {
-              const cleanHash = hash.startsWith('#') ? hash.substring(1) : hash;
-              const params = new URLSearchParams(cleanHash);
-              const accessToken = params.get('access_token');
-              const refreshToken = params.get('refresh_token');
-              if (accessToken && refreshToken) {
-                await supabase.auth.setSession({
-                  access_token: accessToken,
-                  refresh_token: refreshToken,
-                });
-              }
+      if (!hasRecoveryIndicator) return;
+
+      if (isSupabaseConfigured()) {
+        try {
+          if (search.includes('code=')) {
+            const params = new URLSearchParams(search);
+            const code = params.get('code');
+            if (code) {
+              await supabase.auth.exchangeCodeForSession(code);
             }
-          } catch (err) {
-            console.warn('Erro ao processar sessão de recuperação:', err);
+          } else if (hash.includes('access_token=')) {
+            const cleanHash = hash.startsWith('#') ? hash.substring(1) : hash;
+            const params = new URLSearchParams(cleanHash);
+            const accessToken = params.get('access_token');
+            const refreshToken = params.get('refresh_token');
+            if (accessToken && refreshToken) {
+              await supabase.auth.setSession({
+                access_token: accessToken,
+                refresh_token: refreshToken,
+              });
+            }
           }
+
+          // Strictly verify that an authenticated user session was established by the link
+          const { data: userData, error: userError } = await supabase.auth.getUser();
+
+          if (!userError && userData?.user) {
+            // Valid recovery session established!
+            setIsSettingNewPasswordModalOpen(true);
+            showToast('🔐 Link verificado com sucesso! Digite sua nova senha.', 'success');
+          } else {
+            // Invalid/fake hash or expired token
+            if (window.history && window.history.replaceState) {
+              window.history.replaceState(null, '', window.location.pathname);
+            }
+            showToast('Link de recuperação inválido ou expirado. Solicite um novo link.', 'error');
+          }
+        } catch (err) {
+          console.warn('Erro ao processar sessão de recuperação:', err);
+          if (window.history && window.history.replaceState) {
+            window.history.replaceState(null, '', window.location.pathname);
+          }
+          showToast('Link de recuperação inválido ou expirado.', 'error');
         }
       }
     };
@@ -403,7 +428,7 @@ export const LoginRegisterView: React.FC<LoginRegisterViewProps> = ({
         setLoading(false);
       }
     } else {
-      showToast('Modo local ativo: utilize o Acesso Direto Master para entrar.', 'warning');
+      showToast('O serviço de autenticação na nuvem não está conectado no momento.', 'warning');
       setLoading(false);
     }
   };
