@@ -69,9 +69,60 @@ export const parsePositiveFloat = (val: string | number, fallback = 0, max?: num
 };
 
 /**
+ * Safely parses any number, weight or Brazilian currency string:
+ * - "200.0g" -> 200.0
+ * - "200,00g" -> 200.0
+ * - "200g" -> 200
+ * - "R$ 1.250,50" -> 1250.50
+ * - "R$ 40,00" -> 40.00
+ * - "R$ 40.00" -> 40.00
+ * - 200 -> 200
+ */
+export const parseNumberBR = (val: string | number | undefined | null): number => {
+  if (val === undefined || val === null || val === '') return 0;
+  if (typeof val === 'number') return isNaN(val) ? 0 : val;
+
+  let str = String(val).trim();
+  // Remove non-numeric characters except dots, commas, minus and digits
+  str = str.replace(/[R$\sga-zA-Z]/g, '');
+
+  if (!str) return 0;
+
+  // If contains both dot and comma (e.g. 1.250,50): dot is thousands, comma is decimal
+  if (str.includes('.') && str.includes(',')) {
+    str = str.replace(/\./g, '').replace(',', '.');
+  } 
+  // If contains only comma (e.g. 200,00 or 40,5): comma is decimal
+  else if (str.includes(',')) {
+    str = str.replace(',', '.');
+  }
+  // If contains only dot (e.g. 200.00 or 200.0 or 7.7): dot is decimal separator, preserve it!
+
+  const parsed = parseFloat(str);
+  return isNaN(parsed) ? 0 : parsed;
+};
+
+/**
+ * Safely parses hours string (e.g. "7.7h", "7,7h", "1h 30m", 7.7) -> 7.7
+ */
+export const parseHoursBR = (hStr: string | number | undefined | null): number => {
+  if (hStr === undefined || hStr === null || hStr === '') return 0;
+  if (typeof hStr === 'number') return isNaN(hStr) ? 0 : hStr;
+  const str = String(hStr).toLowerCase();
+  if (str.includes('h') && str.includes('m')) {
+    const parts = str.split('h');
+    const h = parseNumberBR(parts[0]);
+    const m = parseNumberBR(parts[1].replace('m', '').replace('min', ''));
+    return h + (m / 60);
+  }
+  return parseNumberBR(str);
+};
+
+/**
  * Formata moeda BRL (R$ 1.234,56)
  */
 export const formatBRL = (val: number | string): string => {
-  const num = typeof val === 'number' ? val : parseFloat(String(val)) || 0;
+  const num = typeof val === 'number' ? val : parseNumberBR(val);
   return num.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 };
+

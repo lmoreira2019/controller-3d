@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { AppDashboardData, SalesOrderItem, ProductItemData } from '../../types';
 import { DbService } from '../../services/dbService';
+import { parseNumberBR, parseHoursBR, formatBRL } from '../../utils/formatters';
 
 interface ReportsViewProps {
   data: AppDashboardData;
@@ -67,38 +68,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ data, isDark }) => {
     setTimeout(() => setToastMsg(null), 3000);
   };
 
-  // Helper parse currency values accurately (e.g. "R$ 1.250,50" -> 1250.50)
-  const parseVal = (valStr: string | number | undefined): number => {
-    if (valStr === undefined || valStr === null) return 0;
-    if (typeof valStr === 'number') return valStr;
-    const clean = String(valStr).replace('R$', '').replace(/\s/g, '').replace(/\./g, '').replace(',', '.');
-    return parseFloat(clean) || 0;
-  };
-
-  // Helper parse grams (e.g. "45.5g" -> 45.5)
-  const parseGrams = (gStr: string | number | undefined): number => {
-    if (!gStr) return 0;
-    if (typeof gStr === 'number') return gStr;
-    const clean = String(gStr).replace('g', '').replace(/\s/g, '').replace(/\./g, '').replace(',', '.');
-    return parseFloat(clean) || 0;
-  };
-
-  // Helper parse print hours (e.g. "1.5h" or "1h 30m" -> 1.5)
-  const parseHours = (hStr: string | number | undefined): number => {
-    if (!hStr) return 0;
-    if (typeof hStr === 'number') return hStr;
-    const str = String(hStr).toLowerCase();
-    if (str.includes('h') && str.includes('m')) {
-      const parts = str.split('h');
-      const h = parseFloat(parts[0]) || 0;
-      const m = parseFloat(parts[1].replace('m', '').replace('min', '')) || 0;
-      return h + (m / 60);
-    }
-    const clean = str.replace('h', '').replace(/\s/g, '').replace(',', '.');
-    return parseFloat(clean) || 0;
-  };
-
-  const formatBRL = (val: number) => `R$ ${val.toFixed(2).replace('.', ',')}`;
+  const parseVal = parseNumberBR;
+  const parseGrams = parseNumberBR;
+  const parseHours = parseHoursBR;
 
   // Filter sales by selected period
   const filteredSales = sales.filter((s) => {

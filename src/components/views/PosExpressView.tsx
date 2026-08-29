@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { ProductItemData, ClientData, SalesOrderItem, UserProfile } from '../../types';
 import { DbService } from '../../services/dbService';
+import { parseNumberBR, formatBRL } from '../../utils/formatters';
 
 interface PosExpressViewProps {
   isDark: boolean;
@@ -124,15 +125,7 @@ export const PosExpressView: React.FC<PosExpressViewProps> = ({ isDark, user, on
     setTimeout(() => setToastMsg(null), 3000);
   };
 
-  // Helper parse currency values
-  const parseVal = (valStr: string | number | undefined): number => {
-    if (valStr === undefined || valStr === null) return 0;
-    if (typeof valStr === 'number') return valStr;
-    const clean = String(valStr).replace('R$', '').replace(/\s/g, '').replace(/\./g, '').replace(',', '.');
-    return parseFloat(clean) || 0;
-  };
-
-  const formatBRL = (val: number) => `R$ ${val.toFixed(2).replace('.', ',')}`;
+  const parseVal = parseNumberBR;
 
   // Cash Register Statistics (Entradas)
   const totalRevenueAll = salesHistory.reduce((acc, s) => acc + parseVal(s.value), 0);

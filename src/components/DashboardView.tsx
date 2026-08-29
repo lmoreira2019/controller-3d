@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { UserProfile, SalesOrderItem, ProductItemData, ClientData, TabKey } from '../types';
 import { DbService } from '../services/dbService';
+import { parseNumberBR, parseHoursBR, formatBRL } from '../utils/formatters';
 
 interface DashboardViewProps {
   isDark: boolean;
@@ -70,38 +71,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     }
   };
 
-  // Helper parse currency values
-  const parseVal = (valStr: string | number | undefined): number => {
-    if (valStr === undefined || valStr === null) return 0;
-    if (typeof valStr === 'number') return valStr;
-    const clean = String(valStr).replace('R$', '').replace(/\s/g, '').replace(/\./g, '').replace(',', '.');
-    return parseFloat(clean) || 0;
-  };
-
-  // Helper parse grams
-  const parseGrams = (gStr: string | number | undefined): number => {
-    if (!gStr) return 0;
-    if (typeof gStr === 'number') return gStr;
-    const clean = String(gStr).replace('g', '').replace(/\s/g, '').replace(/\./g, '').replace(',', '.');
-    return parseFloat(clean) || 0;
-  };
-
-  // Helper parse hours
-  const parseHours = (hStr: string | number | undefined): number => {
-    if (!hStr) return 0;
-    if (typeof hStr === 'number') return hStr;
-    const str = String(hStr).toLowerCase();
-    if (str.includes('h') && str.includes('m')) {
-      const parts = str.split('h');
-      const h = parseFloat(parts[0]) || 0;
-      const m = parseFloat(parts[1].replace('m', '').replace('min', '')) || 0;
-      return h + (m / 60);
-    }
-    const clean = str.replace('h', '').replace(/\s/g, '').replace(',', '.');
-    return parseFloat(clean) || 0;
-  };
-
-  const formatBRL = (val: number) => `R$ ${val.toFixed(2).replace('.', ',')}`;
+  const parseVal = parseNumberBR;
+  const parseGrams = parseNumberBR;
+  const parseHours = parseHoursBR;
 
   // Real-time Dynamic Metrics Calculations
   const totalRevenue = sales.reduce((acc, s) => acc + parseVal(s.value), 0);

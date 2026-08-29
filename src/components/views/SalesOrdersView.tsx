@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { SalesOrderItem } from '../../types';
 import { DbService } from '../../services/dbService';
+import { parseNumberBR } from '../../utils/formatters';
 
 interface SalesOrdersViewProps {
   isDark: boolean;
@@ -156,8 +157,7 @@ Obrigado pela preferência! ✨`;
   });
 
   const totalValue = sales.reduce((acc, s) => {
-    const val = parseFloat(s.value.replace('R$', '').replace(/\./g, '').replace(',', '.').trim()) || 0;
-    return acc + val;
+    return acc + parseNumberBR(s.value);
   }, 0);
 
   const printingCount = sales.filter(s => s.status === 'Imprimindo').length;
