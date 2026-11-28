@@ -1,20 +1,181 @@
 <!doctype html>
-<html lang="pt-BR" class="dark">
+<html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#0d1117" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <title>Controller 3D - Gestão de Impressão 3D</title>
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Precifica 3D – Custos e Lucros | Ramaju Sistemas</title>
+    <meta
+      name="description"
+      content="Precifica 3D – Custos e Lucros: aplicativo Android profissional e offline para cálculo de custos, margem e marketplaces na impressão 3D. Desenvolvido por Ramaju Sistemas."
+    />
+    <style>
+      :root {
+        --bg: #080d18;
+        --surface: #111a2b;
+        --surface-2: #1b2639;
+        --border: #23324a;
+        --orange: #ff9f0a;
+        --yellow: #ffc52b;
+        --green: #19c995;
+        --cyan: #22d3ee;
+        --text: #f5f7fa;
+        --muted: #9aa9bd;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.6;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 28px 16px;
+      }
+      .card {
+        width: 100%;
+        max-width: 680px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-top: 3px solid var(--orange);
+        border-radius: 24px;
+        padding: 32px 26px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        margin-bottom: 18px;
+      }
+      .badge {
+        width: 52px;
+        height: 52px;
+        border-radius: 16px;
+        background: var(--orange);
+        color: #080d18;
+        font-weight: 900;
+        font-size: 20px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      h1 {
+        margin: 0;
+        font-size: 1.55rem;
+        line-height: 1.2;
+      }
+      .sub {
+        color: var(--orange);
+        font-size: 0.85rem;
+        font-weight: 700;
+        margin-top: 3px;
+      }
+      p {
+        color: var(--muted);
+        font-size: 0.95rem;
+        margin: 0 0 18px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 10px;
+        margin-bottom: 24px;
+      }
+      .pill {
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 12px 14px;
+        font-size: 0.85rem;
+      }
+      .pill strong {
+        display: block;
+        color: var(--text);
+        margin-bottom: 2px;
+      }
+      .pill span { color: var(--muted); font-size: 0.78rem; }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      .btn {
+        flex: 1;
+        min-width: 180px;
+        text-align: center;
+        text-decoration: none;
+        padding: 13px 16px;
+        border-radius: 14px;
+        font-weight: 800;
+        font-size: 0.9rem;
+      }
+      .btn-primary {
+        background: var(--orange);
+        color: #080d18;
+      }
+      .btn-secondary {
+        background: var(--surface-2);
+        color: var(--text);
+        border: 1px solid var(--border);
+      }
+      footer {
+        margin-top: 24px;
+        padding-top: 16px;
+        border-top: 1px solid var(--border);
+        display: flex;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+        font-size: 0.78rem;
+        color: var(--muted);
+      }
+      footer a { color: var(--cyan); text-decoration: none; }
+    </style>
   </head>
-  <body class="bg-slate-950 text-slate-100 antialiased selection:bg-emerald-500 selection:text-white overflow-x-hidden min-h-screen">
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+  <body>
+    <main class="card">
+      <div class="brand">
+        <div class="badge">3D</div>
+        <div>
+          <h1>Precifica 3D – Custos e Lucros</h1>
+          <div class="sub">Aplicativo Android • Ramaju Sistemas</div>
+        </div>
+      </div>
+
+      <p>
+        Ferramenta profissional e <strong>100% offline</strong> para makers e empreendedores da
+        impressão 3D calcularem custos reais de filamento, energia, desgaste, mão de obra, margem de
+        lucro e taxas de marketplaces (Shopee, Mercado Livre e TikTok Shop — CPF e CNPJ).
+      </p>
+
+      <div class="grid">
+        <div class="pill">
+          <strong>Cálculo Preciso</strong>
+          <span>Lucro fixo (R$) ou margem líquida real (%)</span>
+        </div>
+        <div class="pill">
+          <strong>Marketplaces 2026</strong>
+          <span>Shopee, Mercado Livre e TikTok (PF e PJ)</span>
+        </div>
+        <div class="pill">
+          <strong>Orçamentos PDF</strong>
+          <span>Via do Cliente e Relatório Interno</span>
+        </div>
+      </div>
+
+      <div class="actions">
+        <a class="btn btn-primary" href="./privacidade.html">Política de Privacidade</a>
+        <a class="btn btn-secondary" href="./termos.html">Termos de Uso</a>
+      </div>
+
+      <footer>
+        <span>Desenvolvido por <a href="https://ramajusistemas.com.br" target="_blank" rel="noopener noreferrer">Ramaju Sistemas</a></span>
+        <span>Package: <code>br.com.ramajusistemas.controller3d</code></span>
+      </footer>
+    </main>
   </body>
 </html>

@@ -1,7 +1,8 @@
 {
-  "buildCommand": "npm run build",
-  "outputDirectory": "dist",
-  "framework": "vite",
+  "framework": null,
+  "buildCommand": "",
+  "outputDirectory": ".",
+  "cleanUrls": true,
   "rewrites": [
     {
       "source": "/privacidade",
@@ -10,22 +11,6 @@
     {
       "source": "/termos",
       "destination": "/termos.html"
-    },
-    {
-      "source": "/privacidade.html",
-      "destination": "/privacidade.html"
-    },
-    {
-      "source": "/termos.html",
-      "destination": "/termos.html"
-    },
-    {
-      "source": "/app-ads.txt",
-      "destination": "/app-ads.txt"
-    },
-    {
-      "source": "/(.*)",
-      "destination": "/index.html"
     }
   ],
   "headers": [
@@ -41,17 +26,8 @@
           "value": "DENY"
         },
         {
-          "key": "X-XSS-Protection",
-          "value": "1; mode=block"
-        }
-      ]
-    },
-    {
-      "source": "/assets/(.*)",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=31536000, immutable"
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
         }
       ]
     }
