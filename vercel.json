@@ -4,6 +4,26 @@
   "framework": "vite",
   "rewrites": [
     {
+      "source": "/privacidade",
+      "destination": "/privacidade.html"
+    },
+    {
+      "source": "/termos",
+      "destination": "/termos.html"
+    },
+    {
+      "source": "/privacidade.html",
+      "destination": "/privacidade.html"
+    },
+    {
+      "source": "/termos.html",
+      "destination": "/termos.html"
+    },
+    {
+      "source": "/app-ads.txt",
+      "destination": "/app-ads.txt"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
