@@ -1,3 +1,5 @@
-# Substitua pub-0000000000000000 pelo seu Publisher ID real do Google AdMob
-# e coloque este arquivo na raiz do domínio (ex: https://controller-3d.vercel.app/app-ads.txt)
+# Substitua pub-0000000000000000 pelo seu Publisher ID real do Google AdMob.
+# Observacao GitHub Pages: o AdMob verifica app-ads.txt na RAIZ do dominio informado
+# como Site do Desenvolvedor na Google Play (ex: https://ramajusistemas.com.br/app-ads.txt
+# ou https://lmoreira2019.github.io/app-ads.txt no repositorio lmoreira2019.github.io).
 google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0
